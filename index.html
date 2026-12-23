@@ -3,60 +3,97 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Bhagavad Gītā · Hourly Verse &amp; iPhone Widget</title>
-  <meta name="description" content="A serene Bhagavad Gita app and iPhone widget displaying Sanskrit verses and English transliteration, updated automatically every hour." />
+  <title>Bhagavad Gītā · All 700 Verses &amp; iPhone Widget</title>
+  <meta name="description" content="Read all 700 Bhagavad Gita verses with Sanskrit Devanagari and English transliteration. Persistent reading bookmark, 15-minute auto-advance, shareable quote cards, and native iPhone widget." />
 
   <!-- iPhone / iOS Home Screen PWA support -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Gītā Hourly" />
+  <meta name="apple-mobile-web-app-title" content="Gītā 700" />
   <meta name="theme-color" content="#fbf6ed" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&family=Noto+Serif+Devanagari:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=704" />
+  <link rel="stylesheet" href="styles.css?v=705" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
-    <!-- Top bar (hidden in pure ?mode=widget iframe mode) -->
+    <!-- Clean Header -->
     <header class="topbar" id="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">ॐ</span>
         <div>
-          <h1 class="brand-title">Gītā Hourly</h1>
-          <p class="brand-sub">All 700 Verses · Sanskrit &amp; English Transliteration</p>
+          <h1 class="brand-title">Bhagavad Gītā</h1>
+          <p class="brand-sub">All 700 verses · Sanskrit &amp; English transliteration</p>
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle theme">◐</button>
+        <button id="settingsToggle" class="header-pill" type="button" aria-expanded="false" aria-controls="settingsDrawer">Display ▾</button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
       </div>
     </header>
 
-    <!-- Primary Hourly Verse Card -->
+    <!-- Collapsible Display & Reading Pace Drawer -->
+    <section id="settingsDrawer" class="settings-drawer hidden" aria-label="Display and reading pace settings">
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Transliteration</div>
+          <div class="setting-hint">Academic diacritics (IAST) or plain English letters</div>
+        </div>
+        <div class="segmented" role="group" aria-label="Transliteration style">
+          <button id="modeIast" class="seg-btn active" type="button">IAST</button>
+          <button id="modeSimple" class="seg-btn" type="button">Simple</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Auto-Advance Pace</div>
+          <div class="setting-hint">Continues from your bookmarked verse automatically</div>
+        </div>
+        <select id="cadenceSelect" class="setting-select" aria-label="Auto-advance pace">
+          <option value="15m">Every 15 min</option>
+          <option value="30m">Every 30 min</option>
+          <option value="1h">Every 1 hour</option>
+          <option value="manual">Manual Bookmark</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">English Translation</div>
+          <div class="setting-hint">Show Swami Sivananda’s meaning below transliteration</div>
+        </div>
+        <button id="toggleMeaning" class="toggle-chip active" type="button" aria-pressed="true">Shown</button>
+      </div>
+    </section>
+
+    <!-- Primary Verse Card (Calm, Focused, Essential Actions Only) -->
     <main class="main-content">
       <section class="verse-stage" id="verseStage" aria-live="polite">
         <div class="verse-meta-row">
           <div class="verse-ref-group">
             <span id="verseRef" class="verse-ref">Chapter 2 · Verse 47</span>
-            <span id="verseTheme" class="verse-theme">Selfless Action</span>
+            <span id="verseTheme" class="verse-theme">Sankhya Yoga</span>
           </div>
-          <div class="timer-pill" id="timerPill" title="Time until the next hourly verse">
-            <span class="timer-dot" id="liveDot" aria-hidden="true"></span>
-            <span id="countdownLabel">Next in 00:00</span>
-          </div>
+          <button class="timer-pill" id="timerPill" type="button" title="Change update pace">
+            <span class="timer-dot" aria-hidden="true"></span>
+            <span id="countdownLabel">Next in 15:00</span>
+          </button>
         </div>
 
-        <div class="hour-progress" role="progressbar" aria-label="Hour progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hourProgressBar">
+        <div class="hour-progress" role="progressbar" aria-label="Reading interval progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hourProgressBar">
           <div class="hour-progress-fill" id="hourProgressFill"></div>
         </div>
 
         <div id="browsingNotice" class="browsing-notice hidden">
-          <span>Viewing another verse</span>
-          <button id="returnHourlyBtn" class="link-btn" type="button">Return to this hour’s verse</button>
+          <span>Viewing shared verse</span>
+          <button id="returnHourlyBtn" class="link-btn" type="button">Back to my bookmark</button>
         </div>
 
         <article class="verse-body" id="verseCard">
@@ -66,97 +103,92 @@
           <p id="verseChapterInfo" class="verse-chapter-info"></p>
         </article>
 
-        <div id="scrollReader" class="scroll-reader hidden" aria-label="Scrollable Bhagavad Gita verses"></div>
-
-        <!-- Controls -->
-        <div class="verse-controls">
-          <div class="segmented" role="group" aria-label="Transliteration style">
-            <button id="modeIast" class="seg-btn active" type="button">IAST</button>
-            <button id="modeSimple" class="seg-btn" type="button">Simple</button>
+        <!-- Single Clean Action Bar -->
+        <div class="card-footer-bar">
+          <div class="stepper">
+            <button id="prevBtn" class="step-btn" type="button" aria-label="Previous verse">←</button>
+            <button id="verseCounter" class="counter-btn" type="button" title="Jump to any verse">1 / 700</button>
+            <button id="nextBtn" class="step-btn" type="button" aria-label="Next verse">→</button>
           </div>
 
-          <div class="control-group">
-            <select id="cadenceSelect" class="pill-btn" aria-label="Update cadence" title="Auto-advance cadence">
-              <option value="15m">Auto · 15m</option>
-              <option value="30m">Auto · 30m</option>
-              <option value="1h">Auto · 1h</option>
-              <option value="manual">Manual</option>
-            </select>
-            <button id="toggleScroll" class="pill-btn" type="button" aria-pressed="false" title="Scroll through verses">↕ Scroll</button>
-            <button id="toggleMeaning" class="pill-btn active" type="button" aria-pressed="true">Meaning</button>
-            <button id="favBtn" class="pill-btn" type="button" aria-pressed="false" title="Save verse">♡ Save</button>
-            <button id="shareVerseBtn" class="pill-btn active" type="button" title="Share verse as text, link, or image card">↗ Share</button>
-            <button id="copyVerseBtn" class="pill-btn" type="button" title="Copy verse">Copy</button>
+          <div class="card-actions">
+            <button id="favBtn" class="action-pill" type="button" aria-pressed="false" title="Bookmark verse">♡ Save</button>
+            <button id="shareVerseBtn" class="action-pill accent" type="button" title="Share verse text, link, or quote card">↗ Share</button>
           </div>
         </div>
-
-        <div class="nav-row">
-          <button id="prevBtn" class="nav-btn" type="button" aria-label="Previous verse">← Previous</button>
-          <span id="verseCounter" class="verse-counter">1 / 700</span>
-          <button id="nextBtn" class="nav-btn" type="button" aria-label="Next verse">Next →</button>
-        </div>
-
-        <form id="jumpForm" class="jump-row" autocomplete="off">
-          <input id="jumpInput" class="jump-input" type="text" inputmode="decimal" placeholder="Jump to verse (e.g. 2.47 or 350)" aria-label="Jump to verse number" />
-          <button class="nav-btn" type="submit">Go</button>
-        </form>
-        <p id="jumpStatus" class="jump-status" aria-live="polite"></p>
       </section>
 
-      <!-- Tabs for iPhone Widget Setup & Chapter Library (hidden in ?mode=widget) -->
+      <!-- Clear 3-Tab Utility Section -->
       <section class="panel-section" id="extraPanels">
         <div class="tab-bar" role="tablist">
           <button class="tab-btn active" role="tab" aria-selected="true" data-tab="iphoneWidget">iPhone Widget</button>
-          <button class="tab-btn" role="tab" aria-selected="false" data-tab="library">All 18 Chapters</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="library">Browse &amp; Jump</button>
           <button class="tab-btn" role="tab" aria-selected="false" data-tab="saved">Saved (<span id="savedCount">0</span>)</button>
         </div>
 
-        <!-- iPhone Widget Tab -->
+        <!-- Tab 1: iPhone Widget -->
         <div class="tab-panel active" id="panel-iphoneWidget" role="tabpanel">
           <div class="panel-intro">
-            <h2>Add to iPhone or Share With a Friend</h2>
-            <p>Install all 700 verses with a tiny 1-tap Scriptable installer—no copying giant files. Run it again anytime to get updates.</p>
+            <h2>Put Gītā on Your iPhone Home Screen</h2>
+            <p>Runs 100% offline in the free <strong>Scriptable</strong> app. Remembers your reading bookmark, advances every 15 minutes, and lets you tap <strong>‹ ›</strong> right on your Home Screen without opening any app.</p>
           </div>
 
-          <div class="widget-size-picker">
-            <button class="size-chip active" type="button" data-wsize="small">Small</button>
-            <button class="size-chip" type="button" data-wsize="medium">Medium</button>
+          <div class="widget-size-picker" role="group" aria-label="Preview widget size">
+            <button class="size-chip" type="button" data-wsize="small">Small</button>
+            <button class="size-chip active" type="button" data-wsize="medium">Medium</button>
             <button class="size-chip" type="button" data-wsize="large">Large</button>
             <button class="size-chip" type="button" data-wsize="lock">Lock Screen</button>
           </div>
 
           <div class="iphone-preview-wrap">
-            <div id="iphoneWidgetPreview" class="ios-widget-frame size-small"></div>
+            <div id="iphoneWidgetPreview" class="ios-widget-frame size-medium"></div>
           </div>
 
           <ol class="setup-steps">
-            <li>Install the free <strong>Scriptable</strong> app (1.8+) from the iPhone App Store.</li>
-            <li>Tap <strong>Copy 1-Tap Installer</strong> below, open Scriptable, tap <strong>+</strong>, paste, and tap <strong>▶ Run</strong>. It automatically saves <strong>Gita Hourly</strong> (all 700 verses).</li>
-            <li>Long-press your iPhone Home Screen → tap <strong>+</strong> → add a <strong>Scriptable</strong> widget (Small, Medium, or Large).</li>
-            <li>Long-press the widget → <strong>Edit Widget</strong> → choose <strong>Gita Hourly</strong> and set <strong>When Interacting → Run Script</strong>.</li>
+            <li>Install <strong>Scriptable</strong> (v1.8+, free) from the iPhone App Store.</li>
+            <li>Tap <strong>Copy 1-Tap iPhone Installer</strong> below → open Scriptable → tap <strong>+</strong> → Paste → tap <strong>▶ Run</strong>.</li>
+            <li>Add a <strong>Scriptable</strong> widget to your Home Screen → <strong>Edit Widget</strong> → choose <strong>Gita Hourly</strong> and set <strong>When Interacting → Run Script</strong>.</li>
           </ol>
 
           <div class="export-actions">
-            <button id="copyInstallerBtn" class="primary-btn" type="button">Copy 1-Tap Installer</button>
-            <button id="shareAppBtn" class="secondary-btn" type="button">↗ Share App With Friend</button>
-            <button id="downloadScriptBtn" class="secondary-btn" type="button">Download Full .js</button>
-            <button id="copyIframeBtn" class="secondary-btn" type="button">Copy Web Embed</button>
+            <button id="copyInstallerBtn" class="primary-btn" type="button">Copy 1-Tap iPhone Installer</button>
+            <button id="shareAppBtn" class="secondary-btn" type="button">↗ Share With a Friend</button>
           </div>
           <p id="exportStatus" class="export-status" aria-live="polite"></p>
+
+          <details class="advanced-box">
+            <summary>More options (Offline .js file &amp; Website Embed)</summary>
+            <div class="advanced-actions">
+              <button id="downloadScriptBtn" class="secondary-btn" type="button">Download Full .js (AirDrop)</button>
+              <button id="copyIframeBtn" class="secondary-btn" type="button">Copy &lt;iframe&gt; Embed</button>
+            </div>
+          </details>
         </div>
 
-        <!-- All 18 Chapters Tab -->
+        <!-- Tab 2: Unified Browse, Search, Jump & Chapter Scroll -->
         <div class="tab-panel" id="panel-library" role="tabpanel">
+          <div class="panel-intro">
+            <h2>Jump to Any Verse or Read a Chapter</h2>
+            <p>Type a verse like <strong>2.47</strong> or <strong>350</strong> to jump straight there, search by keyword, or switch to full chapter reading.</p>
+          </div>
+
           <div class="library-filters">
-            <input id="searchInput" class="search-input" type="search" placeholder="Search verse, theme, or transliteration..." aria-label="Search verses" />
+            <input id="searchInput" class="search-input" type="search" placeholder="Jump (2.47, 350) or search keyword..." aria-label="Jump to verse or search" />
             <select id="chapterSelect" class="chapter-select" aria-label="Filter by chapter">
-              <option value="all">All 18 Chapters</option>
+              <option value="all">All 18 Chapters (700)</option>
             </select>
           </div>
+
+          <div class="library-mode-row">
+            <span id="libraryCount" class="library-count">Showing Chapter 1</span>
+            <button id="toggleFullRead" class="link-btn" type="button">Switch to full-verse scroll view</button>
+          </div>
+
+          <div id="jumpDirectMount"></div>
           <div id="verseList" class="verse-list"></div>
         </div>
 
-        <!-- Saved Verses Tab -->
+        <!-- Tab 3: Saved Verses -->
         <div class="tab-panel" id="panel-saved" role="tabpanel">
           <div id="savedList" class="verse-list"></div>
         </div>
@@ -164,7 +196,7 @@
     </main>
   </div>
 
-  <!-- Share Verse Modal (Text, Deep Link & Quote Card Image) -->
+  <!-- Share Verse Modal (Quote Card Image, Text & Direct Link) -->
   <div id="shareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -191,13 +223,14 @@
         <button id="shareImageBtn" class="primary-btn" type="button">↗ Share Image Card</button>
         <button id="downloadImageBtn" class="secondary-btn" type="button">↓ Save PNG</button>
         <button id="shareTextBtn" class="secondary-btn" type="button">↗ Share Text &amp; Link</button>
+        <button id="copyVerseBtn" class="secondary-btn" type="button">Copy Text</button>
         <button id="copyLinkBtn" class="secondary-btn" type="button">Copy Verse Link</button>
       </div>
       <p id="shareStatus" class="export-status" aria-live="polite"></p>
     </div>
   </div>
 
-  <script src="verses.js?v=704"></script>
-  <script src="app.js?v=704"></script>
+  <script src="verses.js?v=705"></script>
+  <script src="app.js?v=705"></script>
 </body>
 </html>
