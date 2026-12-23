@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gita-hourly-v1';
+const CACHE_NAME = 'gita-hourly-v2';
 const ASSETS = [
   './',
   './index.html',

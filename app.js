@@ -1,5 +1,7 @@
 (function () {
   const {
+    CHAPTERS,
+    RAW_VERSES,
     VERSES,
     getHourBucket,
     getHourlyIndex,
@@ -24,7 +26,8 @@
       : (localStorage.getItem('gita_meaning') !== 'false'),
     theme: params.get('theme') || localStorage.getItem('gita_theme') || 'auto',
     favorites: JSON.parse(localStorage.getItem('gita_favorites') || '[]'),
-    previewSize: 'small'
+    previewSize: 'small',
+    showAllMatches: false
   };
 
   const els = {
@@ -87,12 +90,12 @@
   function renderVerse() {
     const v = VERSES[state.activeIndex];
     els.verseRef.textContent = `Chapter ${v.chapter} · Verse ${v.verse}`;
-    els.verseTheme.textContent = v.theme;
+    els.verseTheme.textContent = v.chapterName;
     els.verseSanskrit.textContent = v.sanskrit;
     els.verseTranslit.textContent = getTranslit(v);
     els.verseMeaning.textContent = v.translation;
     els.verseMeaning.classList.toggle('hidden', !state.showMeaning);
-    els.verseChapterInfo.textContent = `${v.chapterName} (${v.chapterEnglish}) · Spoken by ${v.speaker}`;
+    els.verseChapterInfo.textContent = `${v.chapterName} (${v.chapterEnglish}) · Verse ${state.activeIndex + 1} of ${VERSES.length}`;
     els.verseCounter.textContent = `${state.activeIndex + 1} / ${VERSES.length}`;
 
     els.browsingNotice.classList.toggle('hidden', state.isPinnedToHour);
@@ -123,7 +126,7 @@
 
     if (sz === 'lock') {
       els.iphoneWidgetPreview.innerHTML = `
-        <div style="font-size:10px;font-weight:600;letter-spacing:0.05em;opacity:0.75;">GĪTĀ ${v.chapter}.${v.verse} · ${v.theme.toUpperCase()}</div>
+        <div style="font-size:10px;font-weight:600;letter-spacing:0.05em;opacity:0.75;">GĪTĀ ${v.chapter}.${v.verse} · ${v.chapterName.toUpperCase()}</div>
         <div style="font-size:11px;line-height:1.35;margin-top:3px;font-style:italic;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${tr.replace(/\n/g, ' ')}</div>
       `;
       return;
@@ -135,18 +138,18 @@
     els.iphoneWidgetPreview.innerHTML = `
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:${isSmall ? 6 : 8}px;">
-          <span style="font-size:${isSmall ? 10 : 11}px;font-weight:700;color:var(--accent);letter-spacing:0.04em;">GĪTĀ ${v.chapter}.${v.verse}${!isSmall ? ` · ${v.theme}` : ''}</span>
+          <span style="font-size:${isSmall ? 10 : 11}px;font-weight:700;color:var(--accent);letter-spacing:0.04em;">GĪTĀ ${v.chapter}.${v.verse}${!isSmall ? ` · ${v.chapterName}` : ''}</span>
           <span style="font-size:${isSmall ? 9 : 10}px;color:var(--ink-muted);font-variant-numeric:tabular-nums;">${isSmall ? `↻ ${nextStr}` : `Next ${nextStr}`}</span>
         </div>
-        <div style="font-family:var(--font-dev);font-size:${isSmall ? 11.5 : isLarge ? 16 : 13}px;line-height:1.5;white-space:pre-line;color:var(--ink);margin-bottom:${isSmall ? 5 : 7}px;">${v.sanskrit}</div>
-        <div style="font-family:var(--font-serif);font-style:italic;font-size:${isSmall ? 11.5 : isLarge ? 15.5 : 13.5}px;line-height:1.38;white-space:pre-line;color:var(--ink-secondary);">${tr}</div>
+        <div style="font-family:var(--font-dev);font-size:${isSmall ? 11.5 : isLarge ? 15.5 : 13}px;line-height:1.5;white-space:pre-line;color:var(--ink);margin-bottom:${isSmall ? 5 : 7}px;">${v.sanskrit}</div>
+        <div style="font-family:var(--font-serif);font-style:italic;font-size:${isSmall ? 11.5 : isLarge ? 15 : 13}px;line-height:1.38;white-space:pre-line;color:var(--ink-secondary);">${tr}</div>
         ${!isSmall && state.showMeaning ? `
           <div style="margin-top:${isLarge ? 12 : 7}px;padding-top:${isLarge ? 10 : 6}px;border-top:1px solid var(--border);font-size:${isLarge ? 12.5 : 11}px;line-height:1.45;color:${isLarge ? 'var(--ink)' : 'var(--ink-muted)'};">${v.translation}</div>
         ` : ''}
       </div>
       ${isLarge ? `
         <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--ink-muted);margin-top:10px;">
-          <span>Chapter ${v.chapter}, Verse ${v.verse} · Updates hourly</span>
+          <span>Verse ${state.activeIndex + 1} of ${VERSES.length} · Updates hourly</span>
           <span style="color:var(--accent);font-weight:600;">${state.translitMode.toUpperCase()}</span>
         </div>
       ` : ''}
@@ -174,12 +177,11 @@
 
   function populateChapterFilter() {
     if (!els.chapterSelect) return;
-    const chapters = [...new Set(VERSES.map((v) => v.chapter))];
-    chapters.forEach((ch) => {
-      const sample = VERSES.find((v) => v.chapter === ch);
+    Object.keys(CHAPTERS).forEach((ch) => {
+      const info = CHAPTERS[ch];
       const opt = document.createElement('option');
       opt.value = String(ch);
-      opt.textContent = `Chapter ${ch} · ${sample.chapterEnglish}`;
+      opt.textContent = `Ch ${ch} · ${info.name} (${info.count})`;
       els.chapterSelect.appendChild(opt);
     });
   }
@@ -194,7 +196,7 @@
       if (!q) return true;
       return (
         `${v.chapter}.${v.verse}`.includes(q) ||
-        v.theme.toLowerCase().includes(q) ||
+        v.chapterName.toLowerCase().includes(q) ||
         v.transliteration.toLowerCase().includes(q) ||
         v.simpleTransliteration.toLowerCase().includes(q) ||
         v.translation.toLowerCase().includes(q)
@@ -206,15 +208,19 @@
       return;
     }
 
+    const limit = state.showAllMatches ? filtered.length : 60;
+    const visible = filtered.slice(0, limit);
+    const hourlyIdx = getHourlyIndex();
+
     els.verseList.innerHTML = '';
-    filtered.forEach(({ v, idx }) => {
+    visible.forEach(({ v, idx }) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'verse-item';
       btn.innerHTML = `
         <div class="verse-item-head">
-          <span>Gītā ${v.chapter}.${v.verse} · ${v.theme}</span>
-          <span>${idx === getHourlyIndex() ? 'This hour' : ''}</span>
+          <span>Gītā ${v.chapter}.${v.verse} · ${v.chapterName}</span>
+          <span>${idx === hourlyIdx ? 'This hour' : `#${idx + 1}`}</span>
         </div>
         <div class="verse-item-translit">${getTranslit(v).split('\n')[0]}</div>
       `;
@@ -226,6 +232,19 @@
       });
       els.verseList.appendChild(btn);
     });
+
+    if (filtered.length > limit) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'secondary-btn';
+      moreBtn.style.width = '100%';
+      moreBtn.textContent = `Show all ${filtered.length} matching verses`;
+      moreBtn.addEventListener('click', () => {
+        state.showAllMatches = true;
+        renderLibrary();
+      });
+      els.verseList.appendChild(moreBtn);
+    }
   }
 
   function renderSaved() {
@@ -245,7 +264,7 @@
       btn.className = 'verse-item';
       btn.innerHTML = `
         <div class="verse-item-head">
-          <span>Gītā ${v.chapter}.${v.verse} · ${v.theme}</span>
+          <span>Gītā ${v.chapter}.${v.verse} · ${v.chapterName}</span>
           <span>♥</span>
         </div>
         <div class="verse-item-translit">${getTranslit(v).split('\n')[0]}</div>
@@ -261,21 +280,17 @@
   }
 
   function buildScriptableSource() {
-    const compactVerses = VERSES.map((v) => ({
-      c: v.chapter,
-      v: v.verse,
-      t: v.theme,
-      sa: v.sanskrit,
-      iast: v.transliteration,
-      simple: v.simpleTransliteration,
-      en: v.translation
-    }));
-
+    const chNames = Object.fromEntries(Object.entries(CHAPTERS).map(([k, v]) => [k, v.name]));
     return `// Variables used by Scriptable.
 // icon-color: deep-orange; icon-glyph: book-open;
 const DEFAULT_TRANSLITERATION = "${state.translitMode}";
 const SHOW_MEANING_DEFAULT = ${state.showMeaning};
-const VERSES = ${JSON.stringify(compactVerses)};
+const CHAPTER_NAMES = ${JSON.stringify(chNames)};
+const VERSES = ${JSON.stringify(RAW_VERSES)};
+
+function toSimple(tr) {
+  return tr.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[’‘]/g, "'");
+}
 
 const rawParam = (args.widgetParameter || "").toLowerCase().trim();
 const parts = rawParam ? rawParam.split(",").map(s => s.trim()) : [];
@@ -284,9 +299,11 @@ const showMeaning = parts.includes("nomeaning") ? false : parts.includes("meanin
 
 const HOUR_MS = 3600000;
 const hourBucket = Math.floor(Date.now() / HOUR_MS);
-const verse = VERSES[((hourBucket % VERSES.length) + VERSES.length) % VERSES.length];
+const idx = ((hourBucket % VERSES.length) + VERSES.length) % VERSES.length;
+const row = VERSES[idx];
+const verse = { c: row[0], v: row[1], t: CHAPTER_NAMES[row[0]] || "", sa: row[2], tr: row[3], en: row[4] };
 const nextHour = new Date((hourBucket + 1) * HOUR_MS);
-const translit = useSimple ? verse.simple : verse.iast;
+const translit = useSimple ? toSimple(verse.tr) : verse.tr;
 
 function fmtHour(d) {
   const h = d.getHours();
@@ -310,34 +327,42 @@ if (fam === "accessoryRectangular") {
   h.font = Font.semiboldSystemFont(10); h.textOpacity = 0.75; h.lineLimit = 1;
   w.addSpacer(2);
   const b = w.addText(translit.replace(/\\n/g, " "));
-  b.font = Font.regularSystemFont(11); b.lineLimit = 3; b.minimumScaleFactor = 0.78;
+  b.font = Font.regularSystemFont(11); b.lineLimit = 3; b.minimumScaleFactor = 0.76;
 } else {
   const g = new LinearGradient(); g.colors = [bgTop, bgBot]; g.locations = [0, 1];
   w.backgroundGradient = g;
   const sm = fam === "small", lg = fam === "large";
   w.setPadding(sm ? 12 : 16, sm ? 13 : 18, sm ? 12 : 15, sm ? 13 : 18);
-  const row = w.addStack(); row.layoutHorizontally(); row.centerAlignContent();
-  const r = row.addText(\`GĪTĀ \${verse.c}.\${verse.v}\`);
+  const rRow = w.addStack(); rRow.layoutHorizontally(); rRow.centerAlignContent();
+  const r = rRow.addText(\`GĪTĀ \${verse.c}.\${verse.v}\`);
   r.font = Font.boldSystemFont(sm ? 10 : 11); r.textColor = accent;
-  if (!sm) { const d = row.addText(\`  ·  \${verse.t}\`); d.font = Font.mediumSystemFont(11); d.textColor = muted; }
-  row.addSpacer();
-  const n = row.addText(sm ? \`↻ \${fmtHour(nextHour)}\` : \`Next · \${fmtHour(nextHour)}\`);
+  if (!sm) { const d = rRow.addText(\`  ·  \${verse.t}\`); d.font = Font.mediumSystemFont(11); d.textColor = muted; }
+  rRow.addSpacer();
+  const n = rRow.addText(sm ? \`↻ \${fmtHour(nextHour)}\` : \`Next · \${fmtHour(nextHour)}\`);
   n.font = Font.monospacedDigitSystemFont(sm ? 9 : 10); n.textColor = muted;
   w.addSpacer(sm ? 6 : lg ? 14 : 8);
   const sa = w.addText(verse.sa);
-  sa.font = Font.mediumSystemFont(sm ? 11.5 : lg ? 16 : 13.5); sa.textColor = primary;
-  sa.lineLimit = sm ? 3 : lg ? 4 : 2; sa.minimumScaleFactor = 0.72;
+  sa.font = Font.mediumSystemFont(sm ? 11.5 : lg ? 15.5 : 13); sa.textColor = primary;
+  sa.lineLimit = sm ? 3 : lg ? 4 : 2; sa.minimumScaleFactor = 0.7;
   w.addSpacer(sm ? 5 : lg ? 12 : 6);
   const tr = w.addText(translit);
-  tr.font = Font.italicSystemFont(sm ? 10.5 : lg ? 14 : 12); tr.textColor = secondary;
-  tr.lineLimit = sm ? 4 : lg ? 5 : 3; tr.minimumScaleFactor = 0.72;
+  tr.font = Font.italicSystemFont(sm ? 10.5 : lg ? 13.5 : 11.5); tr.textColor = secondary;
+  tr.lineLimit = sm ? 4 : lg ? 5 : 3; tr.minimumScaleFactor = 0.7;
   if (!sm && showMeaning) {
     w.addSpacer(lg ? 14 : 7);
     const en = w.addText(verse.en);
-    en.font = Font.regularSystemFont(lg ? 13.5 : 11); en.textColor = lg ? primary : muted;
-    en.lineLimit = lg ? 5 : 2; en.minimumScaleFactor = 0.8;
+    en.font = Font.regularSystemFont(lg ? 13 : 11); en.textColor = lg ? primary : muted;
+    en.lineLimit = lg ? 5 : 2; en.minimumScaleFactor = 0.78;
   }
   w.addSpacer();
+  if (lg) {
+    const f = w.addStack(); f.layoutHorizontally(); f.centerAlignContent();
+    const l = f.addText(\`Verse \${idx + 1} of \${VERSES.length} · Updates hourly\`);
+    l.font = Font.regularSystemFont(10); l.textColor = muted;
+    f.addSpacer();
+    const m = f.addText(useSimple ? "Simple" : "IAST");
+    m.font = Font.semiboldSystemFont(10); m.textColor = accent;
+  }
 }
 
 if (config.runsInWidget) { Script.setWidget(w); } else { await w.presentMedium(); }
@@ -450,7 +475,7 @@ Script.complete();
       a.download = 'GitaHourlyWidget.js';
       a.click();
       URL.revokeObjectURL(url);
-      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js — open in iOS Scriptable!';
+      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (all 700 verses) — open in iOS Scriptable!';
     });
   }
 
@@ -467,8 +492,18 @@ Script.complete();
     });
   }
 
-  if (els.searchInput) els.searchInput.addEventListener('input', renderLibrary);
-  if (els.chapterSelect) els.chapterSelect.addEventListener('change', renderLibrary);
+  if (els.searchInput) {
+    els.searchInput.addEventListener('input', () => {
+      state.showAllMatches = false;
+      renderLibrary();
+    });
+  }
+  if (els.chapterSelect) {
+    els.chapterSelect.addEventListener('change', () => {
+      state.showAllMatches = false;
+      renderLibrary();
+    });
+  }
 
   // Touch swipe on verse card for iPhone ergonomics
   let touchStartX = null;
@@ -485,12 +520,10 @@ Script.complete();
     touchStartX = null;
   }, { passive: true });
 
-  // Resync immediately when returning to the app on iPhone
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) updateClock();
   });
 
-  // Register offline service worker
   if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
