@@ -1,0 +1,17 @@
+{
+  "name": "Bhagavad Gītā Hourly",
+  "short_name": "Gītā Hourly",
+  "description": "Hourly Bhagavad Gita verses with Sanskrit and English transliteration.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#faf5ec",
+  "theme_color": "#b85814",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

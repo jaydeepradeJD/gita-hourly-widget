@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Bhagavad Gītā · Hourly Verse &amp; iPhone Widget</title>
+  <meta name="description" content="A serene Bhagavad Gita app and iPhone widget displaying Sanskrit verses and English transliteration, updated automatically every hour." />
+
+  <!-- iPhone / iOS Home Screen PWA support -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Gītā Hourly" />
+  <meta name="theme-color" content="#fbf6ed" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&family=Noto+Serif+Devanagari:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- Top bar (hidden in pure ?mode=widget iframe mode) -->
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">ॐ</span>
+        <div>
+          <h1 class="brand-title">Gītā Hourly</h1>
+          <p class="brand-sub">Sanskrit &amp; English Transliteration</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle theme">◐</button>
+      </div>
+    </header>
+
+    <!-- Primary Hourly Verse Card -->
+    <main class="main-content">
+      <section class="verse-stage" id="verseStage" aria-live="polite">
+        <div class="verse-meta-row">
+          <div class="verse-ref-group">
+            <span id="verseRef" class="verse-ref">Chapter 2 · Verse 47</span>
+            <span id="verseTheme" class="verse-theme">Selfless Action</span>
+          </div>
+          <div class="timer-pill" id="timerPill" title="Time until the next hourly verse">
+            <span class="timer-dot" id="liveDot" aria-hidden="true"></span>
+            <span id="countdownLabel">Next in 00:00</span>
+          </div>
+        </div>
+
+        <div class="hour-progress" role="progressbar" aria-label="Hour progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hourProgressBar">
+          <div class="hour-progress-fill" id="hourProgressFill"></div>
+        </div>
+
+        <div id="browsingNotice" class="browsing-notice hidden">
+          <span>Viewing another verse</span>
+          <button id="returnHourlyBtn" class="link-btn" type="button">Return to this hour’s verse</button>
+        </div>
+
+        <article class="verse-body" id="verseCard">
+          <p id="verseSanskrit" class="verse-sanskrit" lang="sa"></p>
+          <p id="verseTranslit" class="verse-translit"></p>
+          <p id="verseMeaning" class="verse-meaning"></p>
+          <p id="verseChapterInfo" class="verse-chapter-info"></p>
+        </article>
+
+        <!-- Controls -->
+        <div class="verse-controls">
+          <div class="segmented" role="group" aria-label="Transliteration style">
+            <button id="modeIast" class="seg-btn active" type="button">IAST</button>
+            <button id="modeSimple" class="seg-btn" type="button">Simple</button>
+          </div>
+
+          <div class="control-group">
+            <button id="toggleMeaning" class="pill-btn active" type="button" aria-pressed="true">Meaning</button>
+            <button id="favBtn" class="pill-btn" type="button" aria-pressed="false" title="Save verse">♡ Save</button>
+            <button id="copyVerseBtn" class="pill-btn" type="button" title="Copy verse">Copy</button>
+          </div>
+        </div>
+
+        <div class="nav-row">
+          <button id="prevBtn" class="nav-btn" type="button" aria-label="Previous verse">← Previous</button>
+          <span id="verseCounter" class="verse-counter">1 / 39</span>
+          <button id="nextBtn" class="nav-btn" type="button" aria-label="Next verse">Next →</button>
+        </div>
+      </section>
+
+      <!-- Tabs for iPhone Widget Setup & Chapter Library (hidden in ?mode=widget) -->
+      <section class="panel-section" id="extraPanels">
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn active" role="tab" aria-selected="true" data-tab="iphoneWidget">iPhone Widget</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="library">All 18 Chapters</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="saved">Saved (<span id="savedCount">0</span>)</button>
+        </div>
+
+        <!-- iPhone Widget Tab -->
+        <div class="tab-panel active" id="panel-iphoneWidget" role="tabpanel">
+          <div class="panel-intro">
+            <h2>Add to Your iPhone Home Screen or Lock Screen</h2>
+            <p>Preview how your hourly verse widget looks on iPhone, then copy or download the offline Scriptable widget script (no Mac or Xcode needed).</p>
+          </div>
+
+          <div class="widget-size-picker">
+            <button class="size-chip active" type="button" data-wsize="small">Small</button>
+            <button class="size-chip" type="button" data-wsize="medium">Medium</button>
+            <button class="size-chip" type="button" data-wsize="large">Large</button>
+            <button class="size-chip" type="button" data-wsize="lock">Lock Screen</button>
+          </div>
+
+          <div class="iphone-preview-wrap">
+            <div id="iphoneWidgetPreview" class="ios-widget-frame size-small"></div>
+          </div>
+
+          <ol class="setup-steps">
+            <li>Install the free <strong>Scriptable</strong> app from the iOS App Store.</li>
+            <li>Tap <strong>Copy iOS Script</strong> below, open Scriptable, tap <strong>+</strong>, and paste the script.</li>
+            <li>On your iPhone Home Screen, long-press empty space → tap <strong>+</strong> → search <strong>Scriptable</strong> → choose Small, Medium, or Large.</li>
+            <li>Long-press the widget → <strong>Edit Widget</strong> → select your script. It updates automatically every hour!</li>
+          </ol>
+
+          <div class="export-actions">
+            <button id="downloadScriptBtn" class="primary-btn" type="button">Download Scriptable .js</button>
+            <button id="copyIframeBtn" class="secondary-btn" type="button">Copy Web Embed (&lt;iframe&gt;)</button>
+          </div>
+          <p id="exportStatus" class="export-status" aria-live="polite"></p>
+        </div>
+
+        <!-- All 18 Chapters Tab -->
+        <div class="tab-panel" id="panel-library" role="tabpanel">
+          <div class="library-filters">
+            <input id="searchInput" class="search-input" type="search" placeholder="Search verse, theme, or transliteration..." aria-label="Search verses" />
+            <select id="chapterSelect" class="chapter-select" aria-label="Filter by chapter">
+              <option value="all">All 18 Chapters</option>
+            </select>
+          </div>
+          <div id="verseList" class="verse-list"></div>
+        </div>
+
+        <!-- Saved Verses Tab -->
+        <div class="tab-panel" id="panel-saved" role="tabpanel">
+          <div id="savedList" class="verse-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="verses.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
