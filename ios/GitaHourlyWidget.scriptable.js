@@ -3,11 +3,13 @@
 // icon-color: deep-orange; icon-glyph: book-open;
 
 /**
- * Bhagavad Gita — Complete 700-Verse Hourly iPhone Widget (for iOS Scriptable)
- * ----------------------------------------------------------------------------
- * Cycles through all 700 canonical verses across all 18 chapters, updating
- * automatically every hour on the hour. Works 100% offline on iPhone
- * (Small, Medium, Large & Lock Screen).
+ * Bhagavad Gita — Complete 700-Verse Hourly iPhone Widget + Scrollable Reader
+ * ---------------------------------------------------------------------------
+ * - Default: automatically updates to a new verse every hour on the hour.
+ * - Tap the widget (or tap "Scroll") to open the smooth, full-screen scrollable
+ *   reader starting at the current verse so you can scroll through all 700 verses.
+ * - Tap ‹ or › on Medium/Large widgets to step backward/forward; automatically
+ *   resets back to the live hourly verse when the next hour begins.
  *
  * Optional Widget Parameter (long-press widget -> Edit Widget -> Parameter):
  *   "simple"           -> Simple ASCII English transliteration
@@ -41,13 +43,63 @@ function toSimple(tr) {
   return tr.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'");
 }
 
+// === HOURLY SCHEDULE + MANUAL BROWSE OFFSET (AUTO-RESETS NEXT HOUR) ===
 const HOUR_MS = 3600000;
 const nowMs = Date.now();
 const hourBucket = Math.floor(nowMs / HOUR_MS);
-const verseIndex = ((hourBucket % VERSES.length) + VERSES.length) % VERSES.length;
+const hourlyIndex = ((hourBucket % VERSES.length) + VERSES.length) % VERSES.length;
+const nextHourDate = new Date((hourBucket + 1) * HOUR_MS);
+
+function getStateFile() {
+  try {
+    const fm = FileManager.local();
+    return { fm, path: fm.joinPath(fm.documentsDirectory(), "gita_hourly_state.json") };
+  } catch (_) {
+    return null;
+  }
+}
+
+function loadOffset() {
+  try {
+    const sf = getStateFile();
+    if (!sf || !sf.fm.fileExists(sf.path)) return 0;
+    const saved = JSON.parse(sf.fm.readString(sf.path));
+    // Auto-reset back to the live hourly verse once a new hour starts
+    if (saved && saved.bucket === hourBucket && typeof saved.offset === "number") {
+      return saved.offset;
+    }
+  } catch (_) {}
+  return 0;
+}
+
+function saveOffset(offset) {
+  try {
+    const sf = getStateFile();
+    if (!sf) return;
+    sf.fm.writeString(sf.path, JSON.stringify({ bucket: hourBucket, offset }));
+  } catch (_) {}
+}
+
+// Handle widget tap actions (?action=prev | next | live | read)
+const q = (args && args.queryParameters) ? args.queryParameters : {};
+let offset = loadOffset();
+if (!config.runsInWidget) {
+  if (q.action === "prev") {
+    offset -= 1;
+    saveOffset(offset);
+  } else if (q.action === "next") {
+    offset += 1;
+    saveOffset(offset);
+  } else if (q.action === "live") {
+    offset = 0;
+    saveOffset(0);
+  }
+}
+
+const verseIndex = (((hourlyIndex + offset) % VERSES.length) + VERSES.length) % VERSES.length;
+const isLiveHour = (verseIndex === hourlyIndex);
 const row = VERSES[verseIndex];
 const verse = { c: row[0], v: row[1], t: CHAPTER_NAMES[row[0]] || "", sa: row[2], tr: row[3], en: row[4] };
-const nextHourDate = new Date((hourBucket + 1) * HOUR_MS);
 const translitText = useSimple ? toSimple(verse.tr) : verse.tr;
 
 function formatNextHour(d) {
@@ -57,16 +109,29 @@ function formatNextHour(d) {
   return `${h12}:00 ${suffix}`;
 }
 
+function actionUrl(action) {
+  try {
+    const base = URLScheme.forRunningScript();
+    return base + (base.includes("?") ? "&" : "?") + "action=" + encodeURIComponent(action);
+  } catch (_) {
+    return "";
+  }
+}
+
+// === ADAPTIVE iOS COLORS ===
 const bgTop = Color.dynamic(new Color("#FCF7EE"), new Color("#1A1613"));
 const bgBottom = Color.dynamic(new Color("#F4E8D4"), new Color("#120F0D"));
 const accentColor = Color.dynamic(new Color("#B85814"), new Color("#E59348"));
 const primaryText = Color.dynamic(new Color("#241B14"), new Color("#F5ECE1"));
 const secondaryText = Color.dynamic(new Color("#574638"), new Color("#CBBBA8"));
 const mutedText = Color.dynamic(new Color("#8A7562"), new Color("#8E7E6E"));
+const pillBg = Color.dynamic(new Color("#EFE2CC"), new Color("#2A231E"));
 
 function buildWidget(family) {
   const w = new ListWidget();
   w.refreshAfterDate = nextHourDate;
+  const readUrl = actionUrl("read");
+  if (readUrl) w.url = readUrl;
 
   if (family === "accessoryRectangular") {
     w.setPadding(1, 2, 1, 2);
@@ -100,8 +165,9 @@ function buildWidget(family) {
 
   const isSmall = family === "small";
   const isLarge = family === "large";
-  w.setPadding(isSmall ? 12 : 16, isSmall ? 13 : 18, isSmall ? 12 : 15, isSmall ? 13 : 18);
+  w.setPadding(isSmall ? 12 : 14, isSmall ? 13 : 16, isSmall ? 10 : 12, isSmall ? 13 : 16);
 
+  // Header row
   const headerStack = w.addStack();
   headerStack.layoutHorizontally();
   headerStack.centerAlignContent();
@@ -111,44 +177,47 @@ function buildWidget(family) {
   refLabel.textColor = accentColor;
 
   if (!isSmall) {
-    const dot = headerStack.addText(`  ·  ${verse.t}`);
-    dot.font = Font.mediumSystemFont(11);
+    const dot = headerStack.addText(` · ${verse.t}`);
+    dot.font = Font.mediumSystemFont(10.5);
     dot.textColor = mutedText;
+    dot.lineLimit = 1;
   }
 
   headerStack.addSpacer();
 
-  const nextLabel = headerStack.addText(isSmall ? `↻ ${formatNextHour(nextHourDate)}` : `Next · ${formatNextHour(nextHourDate)}`);
+  const nextLabel = headerStack.addText(
+    isSmall ? `↻ ${formatNextHour(nextHourDate)}` : (isLiveHour ? `Next ${formatNextHour(nextHourDate)}` : "Browsing")
+  );
   nextLabel.font = Font.regularSystemFont(isSmall ? 9 : 10);
   nextLabel.textColor = mutedText;
 
-  w.addSpacer(isSmall ? 6 : isLarge ? 14 : 8);
+  w.addSpacer(isSmall ? 5 : isLarge ? 12 : 6);
 
   if (SHOW_DEVANAGARI) {
     const saText = w.addText(verse.sa);
-    saText.font = Font.mediumSystemFont(isSmall ? 11.5 : isLarge ? 15.5 : 13);
+    saText.font = Font.mediumSystemFont(isSmall ? 11.5 : isLarge ? 15.5 : 12.5);
     saText.textColor = primaryText;
     saText.lineLimit = isSmall ? 3 : isLarge ? 4 : 2;
     saText.minimumScaleFactor = 0.7;
-    w.addSpacer(isSmall ? 5 : isLarge ? 12 : 6);
+    w.addSpacer(isSmall ? 4 : isLarge ? 10 : 5);
   }
 
   const trText = w.addText(translitText);
-  trText.font = Font.italicSystemFont(isSmall ? 10.5 : isLarge ? 13.5 : 11.5);
+  trText.font = Font.italicSystemFont(isSmall ? 10.5 : isLarge ? 13.5 : 11);
   trText.textColor = secondaryText;
-  trText.lineLimit = isSmall ? 4 : isLarge ? 5 : 3;
+  trText.lineLimit = isSmall ? 4 : isLarge ? 5 : 2;
   trText.minimumScaleFactor = 0.7;
 
   if (!isSmall && showMeaning) {
-    w.addSpacer(isLarge ? 14 : 7);
+    w.addSpacer(isLarge ? 12 : 5);
     if (isLarge) {
       const divStack = w.addStack();
-      divStack.size = new Size(44, 1.5);
+      divStack.size = new Size(44, 2);
       divStack.backgroundColor = accentColor;
-      w.addSpacer(12);
+      w.addSpacer(10);
     }
     const enText = w.addText(verse.en);
-    enText.font = Font.regularSystemFont(isLarge ? 13 : 11);
+    enText.font = Font.regularSystemFont(isLarge ? 13 : 10.5);
     enText.textColor = isLarge ? primaryText : mutedText;
     enText.lineLimit = isLarge ? 5 : 2;
     enText.minimumScaleFactor = 0.78;
@@ -156,20 +225,190 @@ function buildWidget(family) {
 
   w.addSpacer();
 
-  if (isLarge) {
-    const footer = w.addStack();
-    footer.layoutHorizontally();
-    footer.centerAlignContent();
-    const label = footer.addText(`Verse ${verseIndex + 1} of ${VERSES.length} · Updates hourly`);
-    label.font = Font.regularSystemFont(10);
-    label.textColor = mutedText;
-    footer.addSpacer();
-    const modeTag = footer.addText(useSimple ? "Simple" : "IAST");
-    modeTag.font = Font.semiboldSystemFont(10);
-    modeTag.textColor = accentColor;
+  // Interactive footer bar (Medium & Large): Prev / Scroll Reader / Next
+  if (!isSmall) {
+    const nav = w.addStack();
+    nav.layoutHorizontally();
+    nav.centerAlignContent();
+
+    function addNavBtn(label, action, emphasize) {
+      const btn = nav.addStack();
+      btn.setPadding(3, 8, 3, 8);
+      btn.cornerRadius = 8;
+      btn.backgroundColor = pillBg;
+      const u = actionUrl(action);
+      if (u) btn.url = u;
+      const txt = btn.addText(label);
+      txt.font = Font.semiboldSystemFont(10);
+      txt.textColor = emphasize ? accentColor : secondaryText;
+    }
+
+    addNavBtn("‹ Prev", "prev", false);
+    nav.addSpacer(6);
+    addNavBtn("Scroll All 700", "read", true);
+    if (!isLiveHour) {
+      nav.addSpacer(6);
+      addNavBtn("Hourly ↻", "live", false);
+    }
+    nav.addSpacer();
+    addNavBtn("Next ›", "next", false);
   }
 
   return w;
+}
+
+// === FULL-SCREEN SCROLLABLE READER (OPENS WHEN TAPPING THE WIDGET) ===
+async function presentScrollableReader() {
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<style>
+  :root {
+    --bg: #faf5ec; --card: #fffdf8; --sub: #f1e6d4;
+    --ink: #231a13; --ink2: #5c4b3c; --muted: #8a7562;
+    --accent: #b85814; --border: rgba(68,45,24,0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #120f0d; --card: #1c1815; --sub: #27211c;
+      --ink: #f5ece1; --ink2: #cbbba8; --muted: #8e7e6e;
+      --accent: #e59348; --border: rgba(245,236,225,0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sticky {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    padding: 12px 14px 10px;
+  }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .title { font-size: 16px; font-weight: 700; color: var(--accent); }
+  .cd { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  select, button {
+    font-size: 12px; font-weight: 600; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--card); color: var(--ink);
+    padding: 6px 10px;
+  }
+  button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .feed { padding: 12px 14px 60px; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 18px; padding: 16px; scroll-margin-top: 108px;
+  }
+  .card.current { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
+  .meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-bottom: 8px; }
+  .ref { font-weight: 700; color: var(--accent); letter-spacing: 0.04em; text-transform: uppercase; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--sub); color: var(--accent); }
+  .sa { font-size: 17px; line-height: 1.65; white-space: pre-line; margin: 0 0 10px; font-weight: 500; }
+  .tr { font-family: Georgia, serif; font-style: italic; font-size: 15px; line-height: 1.5; white-space: pre-line; color: var(--ink2); margin: 0 0 10px; }
+  .en { font-size: 13.5px; line-height: 1.55; color: var(--ink); margin: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+  .en.hide { display: none; }
+</style>
+</head>
+<body>
+  <div class="sticky">
+    <div class="top-row">
+      <div class="title">Bhagavad Gītā · Scroll Reader</div>
+      <div class="cd" id="cd">Updates hourly</div>
+    </div>
+    <div class="bar">
+      <select id="chSel" aria-label="Chapter"></select>
+      <button id="trBtn" type="button">IAST</button>
+      <button id="enBtn" type="button" class="active">Meaning</button>
+      <button id="nowBtn" type="button">This Hour</button>
+    </div>
+  </div>
+  <div id="feed" class="feed"></div>
+  <script>
+    const CHAPTER_NAMES = ${JSON.stringify(CHAPTER_NAMES)};
+    const VERSES = ${JSON.stringify(VERSES)};
+    const START_IDX = ${verseIndex};
+    const HOURLY_IDX = ${hourlyIndex};
+    let simple = ${useSimple};
+    let showEn = ${showMeaning};
+    let activeChapter = VERSES[START_IDX][0];
+
+    const toSimple = (s) => s.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[’‘]/g, "'");
+    const chSel = document.getElementById("chSel");
+    const feed = document.getElementById("feed");
+
+    for (let c = 1; c <= 18; c++) {
+      const opt = document.createElement("option");
+      opt.value = String(c);
+      opt.textContent = "Ch " + c + " · " + (CHAPTER_NAMES[c] || "");
+      chSel.appendChild(opt);
+    }
+    const allOpt = document.createElement("option");
+    allOpt.value = "all";
+    allOpt.textContent = "All 700 Verses";
+    chSel.appendChild(allOpt);
+    chSel.value = String(activeChapter);
+
+    function render(scrollTargetIdx) {
+      document.getElementById("trBtn").textContent = simple ? "Simple" : "IAST";
+      document.getElementById("enBtn").classList.toggle("active", showEn);
+      feed.innerHTML = "";
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < VERSES.length; i++) {
+        const [c, v, sa, tr, en] = VERSES[i];
+        if (activeChapter !== "all" && c !== Number(activeChapter)) continue;
+        const card = document.createElement("article");
+        card.className = "card" + (i === HOURLY_IDX ? " current" : "");
+        card.id = "v-" + i;
+        card.innerHTML =
+          "<div class='meta'><span class='ref'>Gītā " + c + "." + v + " · " + (CHAPTER_NAMES[c] || "") + "</span>" +
+          (i === HOURLY_IDX ? "<span class='badge'>This Hour</span>" : "<span class='cd'>#" + (i + 1) + "/700</span>") +
+          "</div>" +
+          "<p class='sa'>" + sa + "</p>" +
+          "<p class='tr'>" + (simple ? toSimple(tr) : tr) + "</p>" +
+          "<p class='en" + (showEn ? "" : " hide") + "'>" + en + "</p>";
+        frag.appendChild(card);
+      }
+      feed.appendChild(frag);
+      if (typeof scrollTargetIdx === "number") {
+        const target = document.getElementById("v-" + scrollTargetIdx);
+        if (target) target.scrollIntoView({ behavior: "auto", block: "start" });
+      }
+    }
+
+    function updateTimer() {
+      const rem = 3600000 - (Date.now() % 3600000);
+      const sec = Math.max(0, Math.ceil(rem / 1000));
+      const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+      const ss = String(sec % 60).padStart(2, "0");
+      document.getElementById("cd").textContent = "Next hour in " + mm + ":" + ss;
+    }
+
+    chSel.addEventListener("change", () => {
+      activeChapter = chSel.value === "all" ? "all" : Number(chSel.value);
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    document.getElementById("trBtn").addEventListener("click", () => { simple = !simple; render(); });
+    document.getElementById("enBtn").addEventListener("click", () => { showEn = !showEn; render(); });
+    document.getElementById("nowBtn").addEventListener("click", () => {
+      activeChapter = VERSES[HOURLY_IDX][0];
+      chSel.value = String(activeChapter);
+      render(HOURLY_IDX);
+    });
+
+    render(START_IDX);
+    updateTimer();
+    setInterval(updateTimer, 1000);
+  </script>
+</body>
+</html>`;
+  const wv = new WebView();
+  await wv.loadHTML(html);
+  await wv.present(true);
 }
 
 const family = config.widgetFamily || "medium";
@@ -178,6 +417,6 @@ const widget = buildWidget(family);
 if (config.runsInWidget) {
   Script.setWidget(widget);
 } else {
-  await widget.presentMedium();
+  await presentScrollableReader();
 }
 Script.complete();

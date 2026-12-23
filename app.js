@@ -27,7 +27,8 @@
     theme: params.get('theme') || localStorage.getItem('gita_theme') || 'auto',
     favorites: JSON.parse(localStorage.getItem('gita_favorites') || '[]'),
     previewSize: 'small',
-    showAllMatches: false
+    showAllMatches: false,
+    scrollMode: false
   };
 
   const els = {
@@ -39,12 +40,14 @@
     browsingNotice: document.getElementById('browsingNotice'),
     returnHourlyBtn: document.getElementById('returnHourlyBtn'),
     verseCard: document.getElementById('verseCard'),
+    scrollReader: document.getElementById('scrollReader'),
     verseSanskrit: document.getElementById('verseSanskrit'),
     verseTranslit: document.getElementById('verseTranslit'),
     verseMeaning: document.getElementById('verseMeaning'),
     verseChapterInfo: document.getElementById('verseChapterInfo'),
     modeIast: document.getElementById('modeIast'),
     modeSimple: document.getElementById('modeSimple'),
+    toggleScroll: document.getElementById('toggleScroll'),
     toggleMeaning: document.getElementById('toggleMeaning'),
     favBtn: document.getElementById('favBtn'),
     copyVerseBtn: document.getElementById('copyVerseBtn'),
@@ -106,12 +109,90 @@
     els.toggleMeaning.classList.toggle('active', state.showMeaning);
     els.toggleMeaning.setAttribute('aria-pressed', String(state.showMeaning));
 
+    if (els.toggleScroll) {
+      els.toggleScroll.classList.toggle('active', state.scrollMode);
+      els.toggleScroll.setAttribute('aria-pressed', String(state.scrollMode));
+      els.verseCard.classList.toggle('hidden', state.scrollMode);
+      els.scrollReader.classList.toggle('hidden', !state.scrollMode);
+      if (state.scrollMode) renderScrollReader(true);
+    }
+
     const fav = isFavorite(v);
     els.favBtn.classList.toggle('active', fav);
     els.favBtn.setAttribute('aria-pressed', String(fav));
     els.favBtn.textContent = fav ? '♥ Saved' : '♡ Save';
 
     renderIphonePreview();
+  }
+
+  function renderScrollReader(scrollToActive) {
+    if (!els.scrollReader) return;
+    const hourlyIdx = getHourlyIndex();
+    const activeChapter = VERSES[state.activeIndex].chapter;
+    els.scrollReader.innerHTML = '';
+    const frag = document.createDocumentFragment();
+
+    // Render all verses in current chapter for smooth scrolling, with quick links to prev/next chapter
+    if (activeChapter > 1) {
+      const prevChBtn = document.createElement('button');
+      prevChBtn.type = 'button';
+      prevChBtn.className = 'secondary-btn';
+      prevChBtn.textContent = `↑ Previous: Chapter ${activeChapter - 1}`;
+      prevChBtn.addEventListener('click', () => {
+        const idx = VERSES.findIndex((x) => x.chapter === activeChapter - 1);
+        if (idx >= 0) {
+          state.activeIndex = idx;
+          state.isPinnedToHour = idx === getHourlyIndex();
+          renderVerse();
+        }
+      });
+      frag.appendChild(prevChBtn);
+    }
+
+    VERSES.forEach((v, idx) => {
+      if (v.chapter !== activeChapter) return;
+      const card = document.createElement('div');
+      card.className = 'scroll-card' + (idx === hourlyIdx ? ' is-hourly' : '');
+      card.id = `scroll-v-${idx}`;
+      card.innerHTML = `
+        <div class="scroll-card-head">
+          <span>Gītā ${v.chapter}.${v.verse} · ${v.chapterName}</span>
+          <span>${idx === hourlyIdx ? 'This Hour' : `#${idx + 1}/700`}</span>
+        </div>
+        <p class="scroll-card-sa" lang="sa">${v.sanskrit}</p>
+        <p class="scroll-card-tr">${getTranslit(v)}</p>
+        ${state.showMeaning ? `<p class="scroll-card-en">${v.translation}</p>` : ''}
+      `;
+      card.addEventListener('click', () => {
+        state.activeIndex = idx;
+        state.isPinnedToHour = idx === getHourlyIndex();
+        state.scrollMode = false;
+        renderVerse();
+      });
+      frag.appendChild(card);
+    });
+
+    if (activeChapter < 18) {
+      const nextChBtn = document.createElement('button');
+      nextChBtn.type = 'button';
+      nextChBtn.className = 'secondary-btn';
+      nextChBtn.textContent = `↓ Next: Chapter ${activeChapter + 1}`;
+      nextChBtn.addEventListener('click', () => {
+        const idx = VERSES.findIndex((x) => x.chapter === activeChapter + 1);
+        if (idx >= 0) {
+          state.activeIndex = idx;
+          state.isPinnedToHour = idx === getHourlyIndex();
+          renderVerse();
+        }
+      });
+      frag.appendChild(nextChBtn);
+    }
+
+    els.scrollReader.appendChild(frag);
+    if (scrollToActive) {
+      const target = document.getElementById(`scroll-v-${state.activeIndex}`);
+      if (target) target.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    }
   }
 
   function renderIphonePreview() {
@@ -390,6 +471,13 @@ Script.complete();
     renderSaved();
   });
 
+  if (els.toggleScroll) {
+    els.toggleScroll.addEventListener('click', () => {
+      state.scrollMode = !state.scrollMode;
+      renderVerse();
+    });
+  }
+
   els.toggleMeaning.addEventListener('click', () => {
     state.showMeaning = !state.showMeaning;
     localStorage.setItem('gita_meaning', String(state.showMeaning));
@@ -469,8 +557,13 @@ Script.complete();
   });
 
   if (els.downloadScriptBtn) {
-    els.downloadScriptBtn.addEventListener('click', () => {
-      const source = buildScriptableSource();
+    els.downloadScriptBtn.addEventListener('click', async () => {
+      let source = null;
+      try {
+        const res = await fetch('./ios/GitaHourlyWidget.scriptable.js?v=701');
+        if (res.ok) source = await res.text();
+      } catch (_) {}
+      if (!source) source = buildScriptableSource();
       const blob = new Blob([source], { type: 'application/javascript' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -478,7 +571,7 @@ Script.complete();
       a.download = 'GitaHourlyWidget.js';
       a.click();
       URL.revokeObjectURL(url);
-      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (all 700 verses) — open in iOS Scriptable!';
+      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (700 verses + scrollable reader) — open in iOS Scriptable!';
     });
   }
 

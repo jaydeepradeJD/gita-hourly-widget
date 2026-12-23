@@ -285,6 +285,73 @@ body.widget-mode .verse-stage {
   color: var(--ink-muted);
 }
 
+.verse-body.hidden,
+.scroll-reader.hidden {
+  display: none;
+}
+
+.scroll-reader {
+  max-height: 54vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+  scroll-behavior: smooth;
+}
+
+.scroll-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.scroll-card.is-hourly {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.scroll-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+
+.scroll-card-sa {
+  margin: 0 0 6px;
+  font-family: var(--font-dev);
+  font-size: 16px;
+  line-height: 1.6;
+  white-space: pre-line;
+  color: var(--ink);
+}
+
+.scroll-card-tr {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: var(--ink-secondary);
+}
+
+.scroll-card-en {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
 /* Controls */
 .verse-controls {
   display: flex;

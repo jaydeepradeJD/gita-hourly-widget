@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -18,7 +19,7 @@ struct GitaVerse: Identifiable, Hashable, Codable {
 
 enum GitaLibrary {
     /// Loads all 700 canonical Bhagavad Gita verses from bundled `gita_verses_700.json`.
-    /// Make sure `gita_verses_700.json` is included in your Widget Extension target's Copy Bundle Resources.
+    /// Ensure `gita_verses_700.json` is included in your Widget Extension target's Copy Bundle Resources.
     static let verses: [GitaVerse] = {
         if let url = Bundle.main.url(forResource: "gita_verses_700", withExtension: "json"),
            let data = try? Data(contentsOf: url),
@@ -39,10 +40,68 @@ enum GitaLibrary {
         )
     ]
 
-    static func verse(for date: Date) -> GitaVerse {
-        let hourBucket = Int(floor(date.timeIntervalSince1970 / 3600.0))
-        let index = ((hourBucket % verses.count) + verses.count) % verses.count
-        return verses[index]
+    static func hourBucket(for date: Date) -> Int {
+        Int(floor(date.timeIntervalSince1970 / 3600.0))
+    }
+
+    static func index(for date: Date, offset: Int = 0) -> Int {
+        let bucket = hourBucket(for: date)
+        let raw = bucket + offset
+        return ((raw % verses.count) + verses.count) % verses.count
+    }
+
+    static func verse(for date: Date, offset: Int = 0) -> GitaVerse {
+        verses[index(for: date, offset: offset)]
+    }
+}
+
+// MARK: - Interactive Browse State (Auto-Resets Every Hour)
+
+enum GitaBrowseStore {
+    private static let bucketKey = "gita_browse_bucket"
+    private static let offsetKey = "gita_browse_offset"
+
+    static func currentOffset(for date: Date = Date()) -> Int {
+        let bucket = GitaLibrary.hourBucket(for: date)
+        let savedBucket = UserDefaults.standard.integer(forKey: bucketKey)
+        guard savedBucket == bucket else { return 0 }
+        return UserDefaults.standard.integer(forKey: offsetKey)
+    }
+
+    static func step(by delta: Int, now: Date = Date()) {
+        let bucket = GitaLibrary.hourBucket(for: now)
+        let next = currentOffset(for: now) + delta
+        UserDefaults.standard.set(bucket, forKey: bucketKey)
+        UserDefaults.standard.set(next, forKey: offsetKey)
+    }
+
+    static func resetToHourly(now: Date = Date()) {
+        let bucket = GitaLibrary.hourBucket(for: now)
+        UserDefaults.standard.set(bucket, forKey: bucketKey)
+        UserDefaults.standard.set(0, forKey: offsetKey)
+    }
+}
+
+// MARK: - iOS 17+ Interactive Widget AppIntents (In-Place Prev / Next / Live Hourly)
+
+@available(iOS 17.0, *)
+struct GitaStepVerseIntent: AppIntent {
+    static var title: LocalizedStringResource = "Step Bhagavad Gītā Verse"
+
+    @Parameter(title: "Delta")
+    var delta: Int
+
+    init() { self.delta = 0 }
+    init(delta: Int) { self.delta = delta }
+
+    func perform() async throws -> some IntentResult {
+        if delta == 0 {
+            GitaBrowseStore.resetToHourly()
+        } else {
+            GitaBrowseStore.step(by: delta)
+        }
+        WidgetCenter.shared.reloadTimelines(ofKind: "GitaHourlyWidget")
+        return .result()
     }
 }
 
@@ -51,35 +110,44 @@ enum GitaLibrary {
 struct GitaEntry: TimelineEntry {
     let date: Date
     let verse: GitaVerse
+    let verseNumberInBook: Int
+    let isLiveHour: Bool
     let nextRefresh: Date
 }
 
 struct GitaTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> GitaEntry {
         let now = Date()
-        return GitaEntry(date: now, verse: GitaLibrary.verses[0], nextRefresh: now.addingTimeInterval(3600))
+        return GitaEntry(date: now, verse: GitaLibrary.verses[0], verseNumberInBook: 1, isLiveHour: true, nextRefresh: now.addingTimeInterval(3600))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (GitaEntry) -> Void) {
         let now = Date()
-        let nextHour = nextTopOfHour(after: now)
-        completion(GitaEntry(date: now, verse: GitaLibrary.verse(for: now), nextRefresh: nextHour))
+        let offset = GitaBrowseStore.currentOffset(for: now)
+        let idx = GitaLibrary.index(for: now, offset: offset)
+        completion(GitaEntry(date: now, verse: GitaLibrary.verses[idx], verseNumberInBook: idx + 1, isLiveHour: offset == 0, nextRefresh: nextTopOfHour(after: now)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<GitaEntry>) -> Void) {
         let now = Date()
         let startOfCurrentHour = topOfHour(for: now)
+        let currentOffset = GitaBrowseStore.currentOffset(for: now)
         var entries: [GitaEntry] = []
 
-        // Pre-populate 24 exact hourly entries so iOS transitions cleanly on the hour
-        for offset in 0..<24 {
-            let entryDate = startOfCurrentHour.addingTimeInterval(TimeInterval(offset * 3600))
+        // First entry honors any manual browse offset during the current hour;
+        // every subsequent hour automatically resets back to the live hourly schedule (offset 0).
+        for step in 0..<24 {
+            let entryDate = startOfCurrentHour.addingTimeInterval(TimeInterval(step * 3600))
             let nextDate = entryDate.addingTimeInterval(3600)
-            let displayDate = offset == 0 ? now : entryDate
+            let displayDate = step == 0 ? now : entryDate
+            let appliedOffset = step == 0 ? currentOffset : 0
+            let idx = GitaLibrary.index(for: entryDate, offset: appliedOffset)
             entries.append(
                 GitaEntry(
                     date: displayDate,
-                    verse: GitaLibrary.verse(for: entryDate),
+                    verse: GitaLibrary.verses[idx],
+                    verseNumberInBook: idx + 1,
+                    isLiveHour: appliedOffset == 0,
                     nextRefresh: nextDate
                 )
             )
@@ -122,7 +190,7 @@ struct GitaWidgetView: View {
         switch family {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1.5) {
-                Text(entry.verse.reference.uppercased())
+                Text("\(entry.verse.reference.uppercased()) · \(entry.verseNumberInBook)/700")
                     .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -166,7 +234,7 @@ struct GitaWidgetView: View {
             .containerBackground(backgroundGradient, for: .widget)
 
         default:
-            VStack(alignment: .leading, spacing: family == .systemLarge ? 12 : 6) {
+            VStack(alignment: .leading, spacing: family == .systemLarge ? 10 : 5) {
                 HStack(spacing: 6) {
                     Text(entry.verse.reference.uppercased())
                         .font(.system(size: 11, weight: .bold))
@@ -174,23 +242,24 @@ struct GitaWidgetView: View {
                     Text("· \(entry.verse.theme)")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     Spacer()
-                    Text("Next \(entry.nextRefresh, style: .time)")
+                    Text(entry.isLiveHour ? "Next \(entry.nextRefresh, style: .time)" : "Browsing")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
 
                 Text(entry.verse.sanskrit)
-                    .font(.system(size: family == .systemLarge ? 16 : 13, weight: .medium))
+                    .font(.system(size: family == .systemLarge ? 15.5 : 12.5, weight: .medium))
                     .lineLimit(family == .systemLarge ? 4 : 2)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.72)
 
                 Text(entry.verse.iast)
-                    .font(.system(size: family == .systemLarge ? 14 : 11.5, design: .serif))
+                    .font(.system(size: family == .systemLarge ? 13.5 : 11, design: .serif))
                     .italic()
                     .foregroundStyle(.secondary)
-                    .lineLimit(family == .systemLarge ? 5 : 3)
-                    .minimumScaleFactor(0.75)
+                    .lineLimit(family == .systemLarge ? 5 : 2)
+                    .minimumScaleFactor(0.72)
 
                 if family == .systemLarge {
                     Rectangle()
@@ -200,14 +269,45 @@ struct GitaWidgetView: View {
                 }
 
                 Text(entry.verse.meaning)
-                    .font(.system(size: family == .systemLarge ? 13.5 : 11))
+                    .font(.system(size: family == .systemLarge ? 13 : 10.5))
                     .foregroundStyle(family == .systemLarge ? .primary : .secondary)
                     .lineLimit(family == .systemLarge ? 5 : 2)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
 
                 Spacer(minLength: 0)
+
+                if #available(iOS 17.0, *) {
+                    HStack(spacing: 8) {
+                        Button(intent: GitaStepVerseIntent(delta: -1)) {
+                            Label("Prev", systemImage: "chevron.left")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+
+                        if !entry.isLiveHour {
+                            Button(intent: GitaStepVerseIntent(delta: 0)) {
+                                Label("Hourly", systemImage: "arrow.counterclockwise")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            .buttonStyle(.bordered)
+                        }
+
+                        Spacer()
+
+                        Text("\(entry.verseNumberInBook)/700")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+
+                        Button(intent: GitaStepVerseIntent(delta: 1)) {
+                            Label("Next", systemImage: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .tint(accent)
+                }
             }
-            .padding(16)
+            .padding(14)
             .containerBackground(backgroundGradient, for: .widget)
         }
     }
@@ -224,7 +324,7 @@ struct GitaHourlyWidget: Widget {
             GitaWidgetView(entry: entry)
         }
         .configurationDisplayName("Bhagavad Gītā Hourly")
-        .description("Shows all 700 Bhagavad Gītā verses and English transliteration, updating automatically every hour.")
+        .description("Shows all 700 Bhagavad Gītā verses and English transliteration, updating automatically every hour with interactive browsing.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
     }
 }
