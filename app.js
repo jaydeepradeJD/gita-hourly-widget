@@ -556,11 +556,44 @@ Script.complete();
     });
   });
 
+  const jumpForm = document.getElementById('jumpForm');
+  const jumpInput = document.getElementById('jumpInput');
+  const jumpStatus = document.getElementById('jumpStatus');
+  if (jumpForm && jumpInput) {
+    jumpForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const s = String(jumpInput.value || '').trim().toLowerCase();
+      let idx = -1;
+      const cv = s.match(/^(?:ch(?:apter)?\s*)?(\d{1,2})\s*[.:\s,v]+\s*(\d{1,2})$/);
+      if (cv) {
+        const c = Number(cv[1]), v = Number(cv[2]);
+        idx = VERSES.findIndex((x) => x.chapter === c && x.verse === v);
+      } else if (/^ch(?:apter)?\s*(\d{1,2})$/.test(s)) {
+        const c = Number(s.match(/(\d{1,2})/)[1]);
+        idx = VERSES.findIndex((x) => x.chapter === c);
+      } else if (/^#?(\d{1,3})$/.test(s)) {
+        const n = Number(s.replace('#', ''));
+        if (n >= 1 && n <= VERSES.length) idx = n - 1;
+      }
+      if (idx < 0) {
+        if (jumpStatus) jumpStatus.textContent = 'Enter chapter.verse (e.g. 2.47) or verse # (1–700).';
+        return;
+      }
+      state.activeIndex = idx;
+      state.isPinnedToHour = idx === getHourlyIndex();
+      renderVerse();
+      if (jumpStatus) {
+        const v = VERSES[idx];
+        jumpStatus.textContent = `Jumped to Gītā ${v.chapter}.${v.verse} (#${idx + 1}/700)`;
+      }
+    });
+  }
+
   if (els.downloadScriptBtn) {
     els.downloadScriptBtn.addEventListener('click', async () => {
       let source = null;
       try {
-        const res = await fetch('./ios/GitaHourlyWidget.scriptable.js?v=701');
+        const res = await fetch('./ios/GitaHourlyWidget.scriptable.js?v=702');
         if (res.ok) source = await res.text();
       } catch (_) {}
       if (!source) source = buildScriptableSource();
@@ -571,7 +604,7 @@ Script.complete();
       a.download = 'GitaHourlyWidget.js';
       a.click();
       URL.revokeObjectURL(url);
-      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (700 verses + scrollable reader) — open in iOS Scriptable!';
+      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (700 verses + Jump & Chapter nav) — open in iOS Scriptable!';
     });
   }
 

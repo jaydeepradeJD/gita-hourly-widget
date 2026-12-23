@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&family=Noto+Serif+Devanagari:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=701" />
+  <link rel="stylesheet" href="styles.css?v=702" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -88,6 +88,12 @@
           <span id="verseCounter" class="verse-counter">1 / 700</span>
           <button id="nextBtn" class="nav-btn" type="button" aria-label="Next verse">Next →</button>
         </div>
+
+        <form id="jumpForm" class="jump-row" autocomplete="off">
+          <input id="jumpInput" class="jump-input" type="text" inputmode="decimal" placeholder="Jump to verse (e.g. 2.47 or 350)" aria-label="Jump to verse number" />
+          <button class="nav-btn" type="submit">Go</button>
+        </form>
+        <p id="jumpStatus" class="jump-status" aria-live="polite"></p>
       </section>
 
       <!-- Tabs for iPhone Widget Setup & Chapter Library (hidden in ?mode=widget) -->
@@ -149,7 +155,7 @@
     </main>
   </div>
 
-  <script src="verses.js?v=701"></script>
-  <script src="app.js?v=701"></script>
+  <script src="verses.js?v=702"></script>
+  <script src="app.js?v=702"></script>
 </body>
 </html>
