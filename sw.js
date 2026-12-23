@@ -1,10 +1,10 @@
-const CACHE_NAME = 'gita-hourly-v2';
+const CACHE_NAME = 'gita-hourly-v3';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './verses.js',
-  './app.js',
+  './styles.css?v=700',
+  './verses.js?v=700',
+  './app.js?v=700',
   './widget.js',
   './manifest.json',
   './icon.svg'
@@ -26,8 +26,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-first so updates appear immediately; falls back to cache when offline.
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.ok && event.request.url.startsWith(self.location.origin)) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

@@ -525,7 +525,16 @@ Script.complete();
   });
 
   if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!sessionStorage.getItem('gita_sw_reloaded')) {
+        sessionStorage.setItem('gita_sw_reloaded', '1');
+        window.location.reload();
+      }
+    });
   }
 
   applyTheme();
