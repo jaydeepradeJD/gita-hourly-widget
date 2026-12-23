@@ -121,15 +121,21 @@ struct GitaWidgetView: View {
     var body: some View {
         switch family {
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(entry.verse.reference.uppercased()) · \(entry.verse.theme.uppercased())")
-                    .font(.system(size: 10, weight: .semibold))
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(entry.verse.reference.uppercased())
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                Text(entry.verse.sanskrit.replacingOccurrences(of: "\n", with: " "))
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
                 Text(entry.verse.iast.replacingOccurrences(of: "\n", with: " "))
-                    .font(.system(size: 11, design: .serif))
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
+                    .font(.system(size: 9.5, design: .serif))
+                    .italic()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
             }
             .containerBackground(.clear, for: .widget)
 

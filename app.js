@@ -322,12 +322,15 @@ const w = new ListWidget();
 w.refreshAfterDate = nextHour;
 
 if (fam === "accessoryRectangular") {
-  w.setPadding(2, 2, 2, 2);
-  const h = w.addText(\`GĪTĀ \${verse.c}.\${verse.v} · \${verse.t.toUpperCase()}\`);
-  h.font = Font.semiboldSystemFont(10); h.textOpacity = 0.75; h.lineLimit = 1;
-  w.addSpacer(2);
+  w.setPadding(1, 2, 1, 2);
+  const h = w.addText(\`GĪTĀ \${verse.c}.\${verse.v} · \${idx + 1}/700\`);
+  h.font = Font.boldSystemFont(9.5); h.textOpacity = 0.8; h.lineLimit = 1;
+  w.addSpacer(1.5);
+  const sa = w.addText(verse.sa.replace(/\\n/g, " "));
+  sa.font = Font.mediumSystemFont(10); sa.lineLimit = 2; sa.minimumScaleFactor = 0.72;
+  w.addSpacer(1.5);
   const b = w.addText(translit.replace(/\\n/g, " "));
-  b.font = Font.regularSystemFont(11); b.lineLimit = 3; b.minimumScaleFactor = 0.76;
+  b.font = Font.italicSystemFont(9.5); b.textOpacity = 0.9; b.lineLimit = 2; b.minimumScaleFactor = 0.72;
 } else {
   const g = new LinearGradient(); g.colors = [bgTop, bgBot]; g.locations = [0, 1];
   w.backgroundGradient = g;

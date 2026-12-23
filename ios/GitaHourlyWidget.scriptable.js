@@ -69,16 +69,27 @@ function buildWidget(family) {
   w.refreshAfterDate = nextHourDate;
 
   if (family === "accessoryRectangular") {
-    w.setPadding(2, 2, 2, 2);
-    const header = w.addText(`GĪTĀ ${verse.c}.${verse.v} · ${verse.t.toUpperCase()}`);
-    header.font = Font.semiboldSystemFont(10);
-    header.textOpacity = 0.75;
+    w.setPadding(1, 2, 1, 2);
+    const header = w.addText(`GĪTĀ ${verse.c}.${verse.v} · ${verseIndex + 1}/700`);
+    header.font = Font.boldSystemFont(9.5);
+    header.textOpacity = 0.8;
     header.lineLimit = 1;
-    w.addSpacer(2);
+
+    w.addSpacer(1.5);
+
+    if (SHOW_DEVANAGARI) {
+      const sa = w.addText(verse.sa.replace(/\n/g, " "));
+      sa.font = Font.mediumSystemFont(10);
+      sa.lineLimit = 2;
+      sa.minimumScaleFactor = 0.72;
+      w.addSpacer(1.5);
+    }
+
     const body = w.addText(translitText.replace(/\n/g, " "));
-    body.font = Font.regularSystemFont(11);
-    body.lineLimit = 3;
-    body.minimumScaleFactor = 0.76;
+    body.font = Font.italicSystemFont(9.5);
+    body.textOpacity = 0.9;
+    body.lineLimit = 2;
+    body.minimumScaleFactor = 0.72;
     return w;
   }
 
