@@ -6,13 +6,15 @@
  * Bhagavad Gita — Complete 700-Verse Interactive Hourly iPhone Widget
  * -------------------------------------------------------------------
  * - Hourly by default: automatically advances to a new verse every hour on the hour.
- * - In-place browsing (Scriptable 1.8+): tap ‹ or › directly on the Home Screen
- *   widget to step through verses WITHOUT opening Scriptable!
- * - Tap ↻ to jump back to this hour's verse anytime (or wait until the next hour,
- *   when it automatically resets to the hourly schedule).
- * - Tap the verse text to open the full-screen scrollable 700-verse reader.
+ * - Native in-place buttons (Scriptable 1.8+ / iOS 17+): tap "‹ Prev" or "Next ›"
+ *   right on your Home Screen widget to flip verses WITHOUT opening Scriptable.
+ * - Tap "↻ Now" while browsing to jump back to this hour's verse (or it resets
+ *   automatically at the top of the next hour).
+ * - Tap the verse text itself to open the full-screen scrollable 700-verse reader.
  *
- * Setup tip: Long-press the widget -> Edit Widget -> set "When Interacting" to "Run Script".
+ * Requirements for in-place buttons:
+ *   1. Scriptable 1.8+ from the App Store (iOS 17 or later)
+ *   2. Long-press widget -> Edit Widget -> When Interacting: Run Script
  *
  * Optional Widget Parameter (Edit Widget -> Parameter):
  *   "simple"           -> Simple ASCII English transliteration
@@ -46,46 +48,53 @@ function toSimple(tr) {
   return tr.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'");
 }
 
-// === HOURLY SCHEDULE + IN-PLACE BROWSE OFFSET (AUTO-RESETS NEXT HOUR) ===
+// === HOURLY SCHEDULE + SHARED PERSISTENT BROWSE STATE ===
+const STATE_KEY = "gita_hourly_widget_state_v1";
 const HOUR_MS = 3600000;
 const nowMs = Date.now();
 const hourBucket = Math.floor(nowMs / HOUR_MS);
 const hourlyIndex = ((hourBucket % VERSES.length) + VERSES.length) % VERSES.length;
 const nextHourDate = new Date((hourBucket + 1) * HOUR_MS);
 
-function getStateFile() {
+function loadOffset() {
+  // Primary: Keychain (reliably shared between AppIntent actions & WidgetKit renders)
+  try {
+    if (typeof Keychain !== "undefined" && Keychain.contains(STATE_KEY)) {
+      const saved = JSON.parse(Keychain.get(STATE_KEY));
+      if (saved && saved.bucket === hourBucket && typeof saved.offset === "number") {
+        return saved.offset;
+      }
+      return 0;
+    }
+  } catch (_) {}
+  // Backup: local FileManager
   try {
     const fm = FileManager.local();
-    return { fm, path: fm.joinPath(fm.documentsDirectory(), "gita_hourly_state.json") };
-  } catch (_) {
-    return null;
-  }
-}
-
-function loadOffset() {
-  try {
-    const sf = getStateFile();
-    if (!sf || !sf.fm.fileExists(sf.path)) return 0;
-    const saved = JSON.parse(sf.fm.readString(sf.path));
-    // Auto-reset back to the live hourly verse once a new hour starts
-    if (saved && saved.bucket === hourBucket && typeof saved.offset === "number") {
-      return saved.offset;
+    const path = fm.joinPath(fm.documentsDirectory(), STATE_KEY + ".json");
+    if (fm.fileExists(path)) {
+      const saved = JSON.parse(fm.readString(path));
+      if (saved && saved.bucket === hourBucket && typeof saved.offset === "number") {
+        return saved.offset;
+      }
     }
   } catch (_) {}
   return 0;
 }
 
 function saveOffset(offset) {
+  const payload = JSON.stringify({ bucket: hourBucket, offset });
   try {
-    const sf = getStateFile();
-    if (!sf) return;
-    sf.fm.writeString(sf.path, JSON.stringify({ bucket: hourBucket, offset }));
+    if (typeof Keychain !== "undefined") Keychain.set(STATE_KEY, payload);
+  } catch (_) {}
+  try {
+    const fm = FileManager.local();
+    const path = fm.joinPath(fm.documentsDirectory(), STATE_KEY + ".json");
+    fm.writeString(path, payload);
   } catch (_) {}
 }
 
-// Handle Scriptable 1.8 native widget button actions (runs in-place WITHOUT opening app!)
+// === HANDLE NATIVE SCRIPTABLE 1.8 WIDGET BUTTON ACTIONS ===
 const widgetActionId = (args && args.widgetAction && args.widgetAction.id) ? args.widgetAction.id : null;
-const q = (args && args.queryParameters) ? args.queryParameters : {};
 let offset = loadOffset();
 
 if (widgetActionId === "verse-next") {
@@ -97,18 +106,6 @@ if (widgetActionId === "verse-next") {
 } else if (widgetActionId === "verse-live") {
   offset = 0;
   saveOffset(0);
-} else if (!config.runsInWidget) {
-  // Fallback for Scriptable < 1.8 URL actions
-  if (q.action === "next") {
-    offset += 1;
-    saveOffset(offset);
-  } else if (q.action === "prev") {
-    offset -= 1;
-    saveOffset(offset);
-  } else if (q.action === "live") {
-    offset = 0;
-    saveOffset(0);
-  }
 }
 
 const verseIndex = (((hourlyIndex + offset) % VERSES.length) + VERSES.length) % VERSES.length;
@@ -124,15 +121,6 @@ function formatNextHour(d) {
   return `${h12}:00 ${suffix}`;
 }
 
-function fallbackUrl(action) {
-  try {
-    const base = URLScheme.forRunningScript();
-    return base + (base.includes("?") ? "&" : "?") + "action=" + encodeURIComponent(action);
-  } catch (_) {
-    return "";
-  }
-}
-
 // === ADAPTIVE iOS COLORS ===
 const bgTop = Color.dynamic(new Color("#FCF7EE"), new Color("#1A1613"));
 const bgBottom = Color.dynamic(new Color("#F4E8D4"), new Color("#120F0D"));
@@ -140,40 +128,6 @@ const accentColor = Color.dynamic(new Color("#B85814"), new Color("#E59348"));
 const primaryText = Color.dynamic(new Color("#241B14"), new Color("#F5ECE1"));
 const secondaryText = Color.dynamic(new Color("#574638"), new Color("#CBBBA8"));
 const mutedText = Color.dynamic(new Color("#8A7562"), new Color("#8E7E6E"));
-const pillBg = Color.dynamic(new Color("#EFE2CC"), new Color("#2A231E"));
-
-function addInteractiveButton(container, opts) {
-  const { symbol, label, actionId, fallbackAction, size, text } = opts;
-  const btn = container.addStack();
-  btn.layoutHorizontally();
-  btn.centerAlignContent();
-  btn.backgroundColor = pillBg;
-
-  if (text) {
-    btn.setPadding(3, 8, 3, 8);
-    btn.cornerRadius = 10;
-    const t = btn.addText(text);
-    t.font = Font.semiboldSystemFont(10);
-    t.textColor = accentColor;
-  } else {
-    btn.size = new Size(size, size);
-    btn.cornerRadius = size / 2;
-    const sf = SFSymbol.named(symbol);
-    sf.applySemiboldWeight();
-    const img = btn.addImage(sf.image);
-    img.imageSize = new Size(Math.round(size * 0.42), Math.round(size * 0.48));
-    img.tintColor = accentColor;
-  }
-
-  // Scriptable 1.8+ native in-place button (never opens the app!)
-  if (typeof btn.setAction === "function") {
-    btn.setAction(label, { id: actionId });
-  } else if (fallbackAction) {
-    const u = fallbackUrl(fallbackAction);
-    if (u) btn.url = u;
-  }
-  return btn;
-}
 
 function buildWidget(family) {
   const w = new ListWidget();
@@ -211,7 +165,7 @@ function buildWidget(family) {
 
   const isSmall = family === "small";
   const isLarge = family === "large";
-  w.setPadding(isSmall ? 11 : 14, isSmall ? 12 : 16, isSmall ? 9 : 11, isSmall ? 12 : 16);
+  w.setPadding(isSmall ? 11 : 14, isSmall ? 12 : 16, isSmall ? 8 : 10, isSmall ? 12 : 16);
 
   // Header row
   const headerStack = w.addStack();
@@ -239,7 +193,7 @@ function buildWidget(family) {
   nextLabel.font = Font.regularSystemFont(isSmall ? 9 : 10);
   nextLabel.textColor = mutedText;
 
-  w.addSpacer(isSmall ? 4 : isLarge ? 12 : 6);
+  w.addSpacer(isSmall ? 4 : isLarge ? 10 : 5);
 
   if (SHOW_DEVANAGARI) {
     const saText = w.addText(verse.sa);
@@ -247,7 +201,7 @@ function buildWidget(family) {
     saText.textColor = primaryText;
     saText.lineLimit = isSmall ? 2 : isLarge ? 4 : 2;
     saText.minimumScaleFactor = 0.68;
-    w.addSpacer(isSmall ? 4 : isLarge ? 10 : 5);
+    w.addSpacer(isSmall ? 4 : isLarge ? 9 : 4);
   }
 
   const trText = w.addText(translitText);
@@ -257,12 +211,12 @@ function buildWidget(family) {
   trText.minimumScaleFactor = 0.68;
 
   if (!isSmall && showMeaning) {
-    w.addSpacer(isLarge ? 12 : 5);
+    w.addSpacer(isLarge ? 10 : 4);
     if (isLarge) {
       const divStack = w.addStack();
       divStack.size = new Size(44, 2);
       divStack.backgroundColor = accentColor;
-      w.addSpacer(10);
+      w.addSpacer(9);
     }
     const enText = w.addText(verse.en);
     enText.font = Font.regularSystemFont(isLarge ? 13 : 10.5);
@@ -273,51 +227,38 @@ function buildWidget(family) {
 
   w.addSpacer();
 
-  // Native Scriptable 1.8 in-place navigation bar (works on Small, Medium & Large!)
+  // Native Scriptable 1.8 interactive buttons (run in-place without opening Scriptable!)
   const nav = w.addStack();
   nav.layoutHorizontally();
   nav.centerAlignContent();
-  const btnSize = isLarge ? 28 : isSmall ? 22 : 24;
 
-  addInteractiveButton(nav, {
-    symbol: "chevron.left",
-    label: "Previous verse",
-    actionId: "verse-prev",
-    fallbackAction: "prev",
-    size: btnSize
-  });
+  if (typeof nav.addButton === "function") {
+    nav.addButton(isSmall ? "‹" : "‹ Prev", { id: "verse-prev" });
+    nav.addSpacer();
 
-  nav.addSpacer();
+    if (!isLiveHour) {
+      nav.addButton(isSmall ? "↻" : "↻ Now", { id: "verse-live" });
+    } else {
+      const counter = nav.addText(isSmall ? `${verseIndex + 1}/700` : `${verseIndex + 1} / 700`);
+      counter.font = Font.regularSystemFont(isSmall ? 9.5 : 10);
+      counter.textColor = mutedText;
+    }
 
-  if (!isLiveHour) {
-    addInteractiveButton(nav, {
-      symbol: "arrow.counterclockwise",
-      label: "Return to hourly verse",
-      actionId: "verse-live",
-      fallbackAction: "live",
-      size: btnSize,
-      text: isSmall ? "↻ Now" : "↻ This Hour"
-    });
+    nav.addSpacer();
+    nav.addButton(isSmall ? "›" : "Next ›", { id: "verse-next" });
   } else {
-    const counter = nav.addText(isSmall ? `${verseIndex + 1}/700` : `Verse ${verseIndex + 1} of 700`);
-    counter.font = Font.regularSystemFont(isSmall ? 9.5 : 10);
-    counter.textColor = mutedText;
+    // Clear indicator if user is running Scriptable < 1.8
+    const notice = nav.addText(`Verse ${verseIndex + 1}/700 · Update Scriptable 1.8+ for buttons`);
+    notice.font = Font.regularSystemFont(9.5);
+    notice.textColor = mutedText;
+    notice.lineLimit = 1;
+    notice.minimumScaleFactor = 0.75;
   }
-
-  nav.addSpacer();
-
-  addInteractiveButton(nav, {
-    symbol: "chevron.right",
-    label: "Next verse",
-    actionId: "verse-next",
-    fallbackAction: "next",
-    size: btnSize
-  });
 
   return w;
 }
 
-// === FULL-SCREEN SCROLLABLE READER (OPENS WHEN TAPPING VERSE BODY) ===
+// === FULL-SCREEN SCROLLABLE READER (ONLY WHEN TAPPING VERSE BODY, NEVER ON BUTTON TAP) ===
 async function presentScrollableReader() {
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -471,12 +412,19 @@ async function presentScrollableReader() {
   await wv.present(true);
 }
 
+// === ENTRYPOINT ===
 const family = config.widgetFamily || "medium";
-const widget = buildWidget(family);
 
-if (config.runsInWidget) {
-  Script.setWidget(widget);
+if (widgetActionId) {
+  // Handled an in-place widget button tap! Never open the app / WebView.
+  if (config.runsInWidget) {
+    Script.setWidget(buildWidget(family));
+  }
+  Script.complete();
+} else if (config.runsInWidget) {
+  Script.setWidget(buildWidget(family));
+  Script.complete();
 } else {
   await presentScrollableReader();
+  Script.complete();
 }
-Script.complete();
