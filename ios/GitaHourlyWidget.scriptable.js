@@ -3,15 +3,18 @@
 // icon-color: deep-orange; icon-glyph: book-open;
 
 /**
- * Bhagavad Gita — Complete 700-Verse Hourly iPhone Widget + Scrollable Reader
- * ---------------------------------------------------------------------------
- * - Default: automatically updates to a new verse every hour on the hour.
- * - Tap the widget (or tap "Scroll") to open the smooth, full-screen scrollable
- *   reader starting at the current verse so you can scroll through all 700 verses.
- * - Tap ‹ or › on Medium/Large widgets to step backward/forward; automatically
- *   resets back to the live hourly verse when the next hour begins.
+ * Bhagavad Gita — Complete 700-Verse Interactive Hourly iPhone Widget
+ * -------------------------------------------------------------------
+ * - Hourly by default: automatically advances to a new verse every hour on the hour.
+ * - In-place browsing (Scriptable 1.8+): tap ‹ or › directly on the Home Screen
+ *   widget to step through verses WITHOUT opening Scriptable!
+ * - Tap ↻ to jump back to this hour's verse anytime (or wait until the next hour,
+ *   when it automatically resets to the hourly schedule).
+ * - Tap the verse text to open the full-screen scrollable 700-verse reader.
  *
- * Optional Widget Parameter (long-press widget -> Edit Widget -> Parameter):
+ * Setup tip: Long-press the widget -> Edit Widget -> set "When Interacting" to "Run Script".
+ *
+ * Optional Widget Parameter (Edit Widget -> Parameter):
  *   "simple"           -> Simple ASCII English transliteration
  *   "iast"             -> Diacritic English transliteration (default)
  *   "simple,nomeaning" -> Simple transliteration, hide English translation
@@ -43,7 +46,7 @@ function toSimple(tr) {
   return tr.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘]/g, "'");
 }
 
-// === HOURLY SCHEDULE + MANUAL BROWSE OFFSET (AUTO-RESETS NEXT HOUR) ===
+// === HOURLY SCHEDULE + IN-PLACE BROWSE OFFSET (AUTO-RESETS NEXT HOUR) ===
 const HOUR_MS = 3600000;
 const nowMs = Date.now();
 const hourBucket = Math.floor(nowMs / HOUR_MS);
@@ -80,15 +83,27 @@ function saveOffset(offset) {
   } catch (_) {}
 }
 
-// Handle widget tap actions (?action=prev | next | live | read)
+// Handle Scriptable 1.8 native widget button actions (runs in-place WITHOUT opening app!)
+const widgetActionId = (args && args.widgetAction && args.widgetAction.id) ? args.widgetAction.id : null;
 const q = (args && args.queryParameters) ? args.queryParameters : {};
 let offset = loadOffset();
-if (!config.runsInWidget) {
-  if (q.action === "prev") {
-    offset -= 1;
-    saveOffset(offset);
-  } else if (q.action === "next") {
+
+if (widgetActionId === "verse-next") {
+  offset += 1;
+  saveOffset(offset);
+} else if (widgetActionId === "verse-prev") {
+  offset -= 1;
+  saveOffset(offset);
+} else if (widgetActionId === "verse-live") {
+  offset = 0;
+  saveOffset(0);
+} else if (!config.runsInWidget) {
+  // Fallback for Scriptable < 1.8 URL actions
+  if (q.action === "next") {
     offset += 1;
+    saveOffset(offset);
+  } else if (q.action === "prev") {
+    offset -= 1;
     saveOffset(offset);
   } else if (q.action === "live") {
     offset = 0;
@@ -109,7 +124,7 @@ function formatNextHour(d) {
   return `${h12}:00 ${suffix}`;
 }
 
-function actionUrl(action) {
+function fallbackUrl(action) {
   try {
     const base = URLScheme.forRunningScript();
     return base + (base.includes("?") ? "&" : "?") + "action=" + encodeURIComponent(action);
@@ -127,11 +142,42 @@ const secondaryText = Color.dynamic(new Color("#574638"), new Color("#CBBBA8"));
 const mutedText = Color.dynamic(new Color("#8A7562"), new Color("#8E7E6E"));
 const pillBg = Color.dynamic(new Color("#EFE2CC"), new Color("#2A231E"));
 
+function addInteractiveButton(container, opts) {
+  const { symbol, label, actionId, fallbackAction, size, text } = opts;
+  const btn = container.addStack();
+  btn.layoutHorizontally();
+  btn.centerAlignContent();
+  btn.backgroundColor = pillBg;
+
+  if (text) {
+    btn.setPadding(3, 8, 3, 8);
+    btn.cornerRadius = 10;
+    const t = btn.addText(text);
+    t.font = Font.semiboldSystemFont(10);
+    t.textColor = accentColor;
+  } else {
+    btn.size = new Size(size, size);
+    btn.cornerRadius = size / 2;
+    const sf = SFSymbol.named(symbol);
+    sf.applySemiboldWeight();
+    const img = btn.addImage(sf.image);
+    img.imageSize = new Size(Math.round(size * 0.42), Math.round(size * 0.48));
+    img.tintColor = accentColor;
+  }
+
+  // Scriptable 1.8+ native in-place button (never opens the app!)
+  if (typeof btn.setAction === "function") {
+    btn.setAction(label, { id: actionId });
+  } else if (fallbackAction) {
+    const u = fallbackUrl(fallbackAction);
+    if (u) btn.url = u;
+  }
+  return btn;
+}
+
 function buildWidget(family) {
   const w = new ListWidget();
   w.refreshAfterDate = nextHourDate;
-  const readUrl = actionUrl("read");
-  if (readUrl) w.url = readUrl;
 
   if (family === "accessoryRectangular") {
     w.setPadding(1, 2, 1, 2);
@@ -165,7 +211,7 @@ function buildWidget(family) {
 
   const isSmall = family === "small";
   const isLarge = family === "large";
-  w.setPadding(isSmall ? 12 : 14, isSmall ? 13 : 16, isSmall ? 10 : 12, isSmall ? 13 : 16);
+  w.setPadding(isSmall ? 11 : 14, isSmall ? 12 : 16, isSmall ? 9 : 11, isSmall ? 12 : 16);
 
   // Header row
   const headerStack = w.addStack();
@@ -186,27 +232,29 @@ function buildWidget(family) {
   headerStack.addSpacer();
 
   const nextLabel = headerStack.addText(
-    isSmall ? `↻ ${formatNextHour(nextHourDate)}` : (isLiveHour ? `Next ${formatNextHour(nextHourDate)}` : "Browsing")
+    isSmall
+      ? (isLiveHour ? `↻ ${formatNextHour(nextHourDate)}` : `${verseIndex + 1}/700`)
+      : (isLiveHour ? `Next ${formatNextHour(nextHourDate)}` : `Browsing · ${verseIndex + 1}/700`)
   );
   nextLabel.font = Font.regularSystemFont(isSmall ? 9 : 10);
   nextLabel.textColor = mutedText;
 
-  w.addSpacer(isSmall ? 5 : isLarge ? 12 : 6);
+  w.addSpacer(isSmall ? 4 : isLarge ? 12 : 6);
 
   if (SHOW_DEVANAGARI) {
     const saText = w.addText(verse.sa);
-    saText.font = Font.mediumSystemFont(isSmall ? 11.5 : isLarge ? 15.5 : 12.5);
+    saText.font = Font.mediumSystemFont(isSmall ? 11 : isLarge ? 15.5 : 12.5);
     saText.textColor = primaryText;
-    saText.lineLimit = isSmall ? 3 : isLarge ? 4 : 2;
-    saText.minimumScaleFactor = 0.7;
+    saText.lineLimit = isSmall ? 2 : isLarge ? 4 : 2;
+    saText.minimumScaleFactor = 0.68;
     w.addSpacer(isSmall ? 4 : isLarge ? 10 : 5);
   }
 
   const trText = w.addText(translitText);
-  trText.font = Font.italicSystemFont(isSmall ? 10.5 : isLarge ? 13.5 : 11);
+  trText.font = Font.italicSystemFont(isSmall ? 10 : isLarge ? 13.5 : 11);
   trText.textColor = secondaryText;
-  trText.lineLimit = isSmall ? 4 : isLarge ? 5 : 2;
-  trText.minimumScaleFactor = 0.7;
+  trText.lineLimit = isSmall ? 3 : isLarge ? 5 : 2;
+  trText.minimumScaleFactor = 0.68;
 
   if (!isSmall && showMeaning) {
     w.addSpacer(isLarge ? 12 : 5);
@@ -225,39 +273,51 @@ function buildWidget(family) {
 
   w.addSpacer();
 
-  // Interactive footer bar (Medium & Large): Prev / Scroll Reader / Next
-  if (!isSmall) {
-    const nav = w.addStack();
-    nav.layoutHorizontally();
-    nav.centerAlignContent();
+  // Native Scriptable 1.8 in-place navigation bar (works on Small, Medium & Large!)
+  const nav = w.addStack();
+  nav.layoutHorizontally();
+  nav.centerAlignContent();
+  const btnSize = isLarge ? 28 : isSmall ? 22 : 24;
 
-    function addNavBtn(label, action, emphasize) {
-      const btn = nav.addStack();
-      btn.setPadding(3, 8, 3, 8);
-      btn.cornerRadius = 8;
-      btn.backgroundColor = pillBg;
-      const u = actionUrl(action);
-      if (u) btn.url = u;
-      const txt = btn.addText(label);
-      txt.font = Font.semiboldSystemFont(10);
-      txt.textColor = emphasize ? accentColor : secondaryText;
-    }
+  addInteractiveButton(nav, {
+    symbol: "chevron.left",
+    label: "Previous verse",
+    actionId: "verse-prev",
+    fallbackAction: "prev",
+    size: btnSize
+  });
 
-    addNavBtn("‹ Prev", "prev", false);
-    nav.addSpacer(6);
-    addNavBtn("Scroll All 700", "read", true);
-    if (!isLiveHour) {
-      nav.addSpacer(6);
-      addNavBtn("Hourly ↻", "live", false);
-    }
-    nav.addSpacer();
-    addNavBtn("Next ›", "next", false);
+  nav.addSpacer();
+
+  if (!isLiveHour) {
+    addInteractiveButton(nav, {
+      symbol: "arrow.counterclockwise",
+      label: "Return to hourly verse",
+      actionId: "verse-live",
+      fallbackAction: "live",
+      size: btnSize,
+      text: isSmall ? "↻ Now" : "↻ This Hour"
+    });
+  } else {
+    const counter = nav.addText(isSmall ? `${verseIndex + 1}/700` : `Verse ${verseIndex + 1} of 700`);
+    counter.font = Font.regularSystemFont(isSmall ? 9.5 : 10);
+    counter.textColor = mutedText;
   }
+
+  nav.addSpacer();
+
+  addInteractiveButton(nav, {
+    symbol: "chevron.right",
+    label: "Next verse",
+    actionId: "verse-next",
+    fallbackAction: "next",
+    size: btnSize
+  });
 
   return w;
 }
 
-// === FULL-SCREEN SCROLLABLE READER (OPENS WHEN TAPPING THE WIDGET) ===
+// === FULL-SCREEN SCROLLABLE READER (OPENS WHEN TAPPING VERSE BODY) ===
 async function presentScrollableReader() {
   const html = `<!DOCTYPE html>
 <html lang="en">
