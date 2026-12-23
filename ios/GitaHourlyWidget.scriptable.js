@@ -564,8 +564,10 @@ async function presentScrollableReader() {
         card.id = "v-" + i;
         card.innerHTML =
           "<div class='meta'><span class='ref'>Gītā " + c + "." + v + " · " + (CHAPTER_NAMES[c] || "") + "</span>" +
-          "<div class='meta-right'><span class='cd'>#" + (i + 1) + "</span>" +
-          "<button type='button' class='pin-btn" + (i === widgetIdx ? " active" : "") + "' data-idx='" + i + "'>" + (i === widgetIdx ? "★ Bookmarked" : "Bookmark") + "</button></div>" +
+          "<div class='meta-right'>" +
+          "<button type='button' class='pin-btn' data-copy='" + i + "'>Copy</button>" +
+          "<button type='button' class='pin-btn' data-share='" + i + "'>↗ Card</button>" +
+          "<button type='button' class='pin-btn" + (i === widgetIdx ? " active" : "") + "' data-idx='" + i + "'>" + (i === widgetIdx ? "★ Saved" : "Bookmark") + "</button></div>" +
           "</div>" +
           "<p class='sa'>" + sa + "</p>" +
           "<p class='tr'>" + (simple ? toSimple(tr) : tr) + "</p>" +
@@ -580,7 +582,23 @@ async function presentScrollableReader() {
     }
 
     feed.addEventListener("click", (e) => {
-      const btn = e.target.closest(".pin-btn");
+      const copyBtn = e.target.closest("[data-copy]");
+      if (copyBtn) {
+        const idx = Number(copyBtn.getAttribute("data-copy"));
+        const r = VERSES[idx];
+        jumpMsg.textContent = "✓ Copied Gītā " + r[0] + "." + r[1] + " & link to clipboard";
+        window.location.href = "https://gita-jump.local/copy/" + idx;
+        return;
+      }
+      const shareBtn = e.target.closest("[data-share]");
+      if (shareBtn) {
+        const idx = Number(shareBtn.getAttribute("data-share"));
+        const r = VERSES[idx];
+        jumpMsg.textContent = "Opening Quote Card for Gītā " + r[0] + "." + r[1] + "...";
+        window.location.href = "https://gita-jump.local/sharecard/" + idx;
+        return;
+      }
+      const btn = e.target.closest("[data-idx]");
       if (!btn) return;
       const idx = Number(btn.getAttribute("data-idx"));
       if (Number.isFinite(idx)) syncBookmark(idx, cadence);
@@ -611,7 +629,7 @@ async function presentScrollableReader() {
     document.getElementById("enBtn").addEventListener("click", () => { showEn = !showEn; render(); });
 
     render(widgetIdx);
-  </script>
+  <\/script>
 </body>
 </html>`;
 
@@ -626,6 +644,26 @@ async function presentScrollableReader() {
         const validCad = Object.prototype.hasOwnProperty.call(CADENCE_MS, targetCad) ? targetCad : state.cadence;
         state = setBookmark(state, targetIdx, validCad);
         try { Script.setWidget(buildWidget("medium", state)); } catch (_) {}
+      }
+      return false;
+    }
+    if (url.startsWith("https://gita-jump.local/copy/")) {
+      const targetIdx = Number(url.slice("https://gita-jump.local/copy/".length));
+      if (Number.isInteger(targetIdx) && targetIdx >= 0 && targetIdx < VERSES.length) {
+        const v = getVerseObj(targetIdx);
+        const tr = useSimple ? toSimple(v.tr) : v.tr;
+        const shareLink = `https://jaydeepradejd.github.io/gita-hourly-widget/?verse=${v.c}.${v.v}`;
+        const formatted = `Bhagavad Gītā ${v.c}.${v.v} (${v.t})\n\n${v.sa}\n\n${tr}\n\n“${v.en}”\n\n${shareLink}`;
+        try { Pasteboard.copyString(formatted); } catch (_) {}
+      }
+      return false;
+    }
+    if (url.startsWith("https://gita-jump.local/sharecard/")) {
+      const targetIdx = Number(url.slice("https://gita-jump.local/sharecard/".length));
+      if (Number.isInteger(targetIdx) && targetIdx >= 0 && targetIdx < VERSES.length) {
+        const v = getVerseObj(targetIdx);
+        const cardUrl = `https://jaydeepradejd.github.io/gita-hourly-widget/?verse=${v.c}.${v.v}&share=1`;
+        try { Safari.open(cardUrl); } catch (_) {}
       }
       return false;
     }

@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&family=Noto+Serif+Devanagari:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=703" />
+  <link rel="stylesheet" href="styles.css?v=704" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -85,6 +85,7 @@
             <button id="toggleScroll" class="pill-btn" type="button" aria-pressed="false" title="Scroll through verses">↕ Scroll</button>
             <button id="toggleMeaning" class="pill-btn active" type="button" aria-pressed="true">Meaning</button>
             <button id="favBtn" class="pill-btn" type="button" aria-pressed="false" title="Save verse">♡ Save</button>
+            <button id="shareVerseBtn" class="pill-btn active" type="button" title="Share verse as text, link, or image card">↗ Share</button>
             <button id="copyVerseBtn" class="pill-btn" type="button" title="Copy verse">Copy</button>
           </div>
         </div>
@@ -113,8 +114,8 @@
         <!-- iPhone Widget Tab -->
         <div class="tab-panel active" id="panel-iphoneWidget" role="tabpanel">
           <div class="panel-intro">
-            <h2>Add to Your iPhone Home Screen or Lock Screen</h2>
-            <p>Preview how your hourly verse widget looks on iPhone, then copy or download the offline Scriptable widget script (no Mac or Xcode needed).</p>
+            <h2>Add to iPhone or Share With a Friend</h2>
+            <p>Install all 700 verses with a tiny 1-tap Scriptable installer—no copying giant files. Run it again anytime to get updates.</p>
           </div>
 
           <div class="widget-size-picker">
@@ -129,15 +130,17 @@
           </div>
 
           <ol class="setup-steps">
-            <li>Install the free <strong>Scriptable</strong> app from the iOS App Store.</li>
-            <li>Tap <strong>Copy iOS Script</strong> below, open Scriptable, tap <strong>+</strong>, and paste the script.</li>
-            <li>On your iPhone Home Screen, long-press empty space → tap <strong>+</strong> → search <strong>Scriptable</strong> → choose Small, Medium, or Large.</li>
-            <li>Long-press the widget → <strong>Edit Widget</strong> → select your script. It updates automatically every hour!</li>
+            <li>Install the free <strong>Scriptable</strong> app (1.8+) from the iPhone App Store.</li>
+            <li>Tap <strong>Copy 1-Tap Installer</strong> below, open Scriptable, tap <strong>+</strong>, paste, and tap <strong>▶ Run</strong>. It automatically saves <strong>Gita Hourly</strong> (all 700 verses).</li>
+            <li>Long-press your iPhone Home Screen → tap <strong>+</strong> → add a <strong>Scriptable</strong> widget (Small, Medium, or Large).</li>
+            <li>Long-press the widget → <strong>Edit Widget</strong> → choose <strong>Gita Hourly</strong> and set <strong>When Interacting → Run Script</strong>.</li>
           </ol>
 
           <div class="export-actions">
-            <button id="downloadScriptBtn" class="primary-btn" type="button">Download Scriptable .js</button>
-            <button id="copyIframeBtn" class="secondary-btn" type="button">Copy Web Embed (&lt;iframe&gt;)</button>
+            <button id="copyInstallerBtn" class="primary-btn" type="button">Copy 1-Tap Installer</button>
+            <button id="shareAppBtn" class="secondary-btn" type="button">↗ Share App With Friend</button>
+            <button id="downloadScriptBtn" class="secondary-btn" type="button">Download Full .js</button>
+            <button id="copyIframeBtn" class="secondary-btn" type="button">Copy Web Embed</button>
           </div>
           <p id="exportStatus" class="export-status" aria-live="polite"></p>
         </div>
@@ -161,7 +164,40 @@
     </main>
   </div>
 
-  <script src="verses.js?v=703"></script>
-  <script src="app.js?v=703"></script>
+  <!-- Share Verse Modal (Text, Deep Link & Quote Card Image) -->
+  <div id="shareModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="shareModalTitle">Share Verse</h2>
+        <button id="closeShareModal" class="icon-btn" type="button" aria-label="Close share dialog">✕</button>
+      </div>
+
+      <div class="card-options">
+        <div class="segmented" role="group" aria-label="Card theme">
+          <button id="cardThemeLight" class="seg-btn active" type="button">Parchment</button>
+          <button id="cardThemeDark" class="seg-btn" type="button">Deep Ink</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Card shape">
+          <button id="cardRatioPortrait" class="seg-btn active" type="button">4:5 Card</button>
+          <button id="cardRatioSquare" class="seg-btn" type="button">1:1 Square</button>
+        </div>
+      </div>
+
+      <div class="canvas-preview-wrap">
+        <canvas id="shareCardCanvas" width="1080" height="1350"></canvas>
+      </div>
+
+      <div class="share-actions-grid">
+        <button id="shareImageBtn" class="primary-btn" type="button">↗ Share Image Card</button>
+        <button id="downloadImageBtn" class="secondary-btn" type="button">↓ Save PNG</button>
+        <button id="shareTextBtn" class="secondary-btn" type="button">↗ Share Text &amp; Link</button>
+        <button id="copyLinkBtn" class="secondary-btn" type="button">Copy Verse Link</button>
+      </div>
+      <p id="shareStatus" class="export-status" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <script src="verses.js?v=704"></script>
+  <script src="app.js?v=704"></script>
 </body>
 </html>

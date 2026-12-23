@@ -1,10 +1,10 @@
-const CACHE_NAME = 'gita-hourly-v6';
+const CACHE_NAME = 'gita-hourly-v7';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=703',
-  './verses.js?v=703',
-  './app.js?v=703',
+  './styles.css?v=704',
+  './verses.js?v=704',
+  './app.js?v=704',
   './widget.js',
   './manifest.json',
   './icon.svg'
