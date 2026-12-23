@@ -109,6 +109,8 @@ gita-hourly-widget/
 
 ---
 
-## Attribution
+## Sources & References
 
-Sanskrit Devanagari text, IAST transliteration, and chapter metadata are adapted from the public-domain [`gita/gita`](https://github.com/gita/gita) dataset (The Unlicense), paired with English translations by Swami Sivananda.
+- **Sanskrit Text, IAST Transliteration & Chapter Metadata:** Adapted from the open-source [`gita/gita`](https://github.com/gita/gita) dataset (Public Domain — [The Unlicense](https://github.com/gita/gita/blob/main/LICENSE)), originally compiled from IIT Kanpur’s [Gita Supersite](https://www.gitasupersite.iitk.ac.in/).
+- **English Translation:** **Swami Sivananda** (*The Bhagavad Gita*, The Divine Life Society), sourced from the `gita/gita` dataset (`translation.json`).
+- **Editorial Normalization:** Standardized to the canonical **700-verse** Bhagavad Gītā recension across all 18 chapters (standard 34-verse Chapter 13 numbering, with two upstream transliteration typos corrected in verses `10.33` and `11.19`).
