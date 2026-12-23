@@ -40,49 +40,59 @@ enum GitaLibrary {
         )
     ]
 
-    static func hourBucket(for date: Date) -> Int {
-        Int(floor(date.timeIntervalSince1970 / 3600.0))
+    static let intervalSeconds: Double = 900.0 // 15 minutes
+
+    static func bucket(for date: Date) -> Int {
+        Int(floor(date.timeIntervalSince1970 / intervalSeconds))
     }
 
-    static func index(for date: Date, offset: Int = 0) -> Int {
-        let bucket = hourBucket(for: date)
-        let raw = bucket + offset
+    static func index(for anchorIndex: Int, anchorBucket: Int, at date: Date) -> Int {
+        let elapsed = max(0, bucket(for: date) - anchorBucket)
+        let raw = anchorIndex + elapsed
         return ((raw % verses.count) + verses.count) % verses.count
-    }
-
-    static func verse(for date: Date, offset: Int = 0) -> GitaVerse {
-        verses[index(for: date, offset: offset)]
     }
 }
 
-// MARK: - Interactive Browse State (Auto-Resets Every Hour)
+// MARK: - Persistent Reading Bookmark Store (Hybrid 15m Auto-Advance)
 
 enum GitaBrowseStore {
-    private static let bucketKey = "gita_browse_bucket"
-    private static let offsetKey = "gita_browse_offset"
+    private static let anchorIndexKey = "gita_bookmark_anchor_index"
+    private static let anchorBucketKey = "gita_bookmark_anchor_bucket"
+    private static let initializedKey = "gita_bookmark_initialized"
 
-    static func currentOffset(for date: Date = Date()) -> Int {
-        let bucket = GitaLibrary.hourBucket(for: date)
-        let savedBucket = UserDefaults.standard.integer(forKey: bucketKey)
-        guard savedBucket == bucket else { return 0 }
-        return UserDefaults.standard.integer(forKey: offsetKey)
+    static func load(now: Date = Date()) -> (anchorIndex: Int, anchorBucket: Int) {
+        let curBucket = GitaLibrary.bucket(for: now)
+        if UserDefaults.standard.bool(forKey: initializedKey) {
+            return (
+                UserDefaults.standard.integer(forKey: anchorIndexKey),
+                UserDefaults.standard.integer(forKey: anchorBucketKey)
+            )
+        }
+        let startIdx = ((curBucket % GitaLibrary.verses.count) + GitaLibrary.verses.count) % GitaLibrary.verses.count
+        save(anchorIndex: startIdx, anchorBucket: curBucket)
+        return (startIdx, curBucket)
+    }
+
+    static func save(anchorIndex: Int, anchorBucket: Int) {
+        let idx = ((anchorIndex % GitaLibrary.verses.count) + GitaLibrary.verses.count) % GitaLibrary.verses.count
+        UserDefaults.standard.set(idx, forKey: anchorIndexKey)
+        UserDefaults.standard.set(anchorBucket, forKey: anchorBucketKey)
+        UserDefaults.standard.set(true, forKey: initializedKey)
     }
 
     static func step(by delta: Int, now: Date = Date()) {
-        let bucket = GitaLibrary.hourBucket(for: now)
-        let next = currentOffset(for: now) + delta
-        UserDefaults.standard.set(bucket, forKey: bucketKey)
-        UserDefaults.standard.set(next, forKey: offsetKey)
+        let st = load(now: now)
+        let currentIdx = GitaLibrary.index(for: st.anchorIndex, anchorBucket: st.anchorBucket, at: now)
+        save(anchorIndex: currentIdx + delta, anchorBucket: GitaLibrary.bucket(for: now))
     }
 
     static func resetToHourly(now: Date = Date()) {
-        let bucket = GitaLibrary.hourBucket(for: now)
-        UserDefaults.standard.set(bucket, forKey: bucketKey)
-        UserDefaults.standard.set(0, forKey: offsetKey)
+        let curBucket = GitaLibrary.bucket(for: now)
+        save(anchorIndex: curBucket, anchorBucket: curBucket)
     }
 }
 
-// MARK: - iOS 17+ Interactive Widget AppIntents (In-Place Prev / Next / Live Hourly)
+// MARK: - iOS 17+ Interactive Widget AppIntents (In-Place Prev / Next / Bookmark)
 
 @available(iOS 17.0, *)
 struct GitaStepVerseIntent: AppIntent {
@@ -105,7 +115,7 @@ struct GitaStepVerseIntent: AppIntent {
     }
 }
 
-// MARK: - WidgetKit Timeline Provider (Exact Hourly Updates)
+// MARK: - WidgetKit Timeline Provider (15-Minute Auto-Advance from Bookmark)
 
 struct GitaEntry: TimelineEntry {
     let date: Date
@@ -118,36 +128,34 @@ struct GitaEntry: TimelineEntry {
 struct GitaTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> GitaEntry {
         let now = Date()
-        return GitaEntry(date: now, verse: GitaLibrary.verses[0], verseNumberInBook: 1, isLiveHour: true, nextRefresh: now.addingTimeInterval(3600))
+        return GitaEntry(date: now, verse: GitaLibrary.verses[0], verseNumberInBook: 1, isLiveHour: true, nextRefresh: now.addingTimeInterval(GitaLibrary.intervalSeconds))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (GitaEntry) -> Void) {
         let now = Date()
-        let offset = GitaBrowseStore.currentOffset(for: now)
-        let idx = GitaLibrary.index(for: now, offset: offset)
-        completion(GitaEntry(date: now, verse: GitaLibrary.verses[idx], verseNumberInBook: idx + 1, isLiveHour: offset == 0, nextRefresh: nextTopOfHour(after: now)))
+        let st = GitaBrowseStore.load(now: now)
+        let idx = GitaLibrary.index(for: st.anchorIndex, anchorBucket: st.anchorBucket, at: now)
+        completion(GitaEntry(date: now, verse: GitaLibrary.verses[idx], verseNumberInBook: idx + 1, isLiveHour: true, nextRefresh: nextBucketDate(after: now)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<GitaEntry>) -> Void) {
         let now = Date()
-        let startOfCurrentHour = topOfHour(for: now)
-        let currentOffset = GitaBrowseStore.currentOffset(for: now)
+        let startOfBucket = startOfCurrentBucket(for: now)
+        let st = GitaBrowseStore.load(now: now)
         var entries: [GitaEntry] = []
 
-        // First entry honors any manual browse offset during the current hour;
-        // every subsequent hour automatically resets back to the live hourly schedule (offset 0).
+        // Pre-populate 24 x 15-minute entries (6 hours ahead) continuing smoothly from the user's bookmark
         for step in 0..<24 {
-            let entryDate = startOfCurrentHour.addingTimeInterval(TimeInterval(step * 3600))
-            let nextDate = entryDate.addingTimeInterval(3600)
+            let entryDate = startOfBucket.addingTimeInterval(TimeInterval(step) * GitaLibrary.intervalSeconds)
+            let nextDate = entryDate.addingTimeInterval(GitaLibrary.intervalSeconds)
             let displayDate = step == 0 ? now : entryDate
-            let appliedOffset = step == 0 ? currentOffset : 0
-            let idx = GitaLibrary.index(for: entryDate, offset: appliedOffset)
+            let idx = GitaLibrary.index(for: st.anchorIndex, anchorBucket: st.anchorBucket, at: entryDate)
             entries.append(
                 GitaEntry(
                     date: displayDate,
                     verse: GitaLibrary.verses[idx],
                     verseNumberInBook: idx + 1,
-                    isLiveHour: appliedOffset == 0,
+                    isLiveHour: true,
                     nextRefresh: nextDate
                 )
             )
@@ -157,13 +165,13 @@ struct GitaTimelineProvider: TimelineProvider {
         completion(timeline)
     }
 
-    private func topOfHour(for date: Date) -> Date {
-        let secs = floor(date.timeIntervalSince1970 / 3600.0) * 3600.0
+    private func startOfCurrentBucket(for date: Date) -> Date {
+        let secs = floor(date.timeIntervalSince1970 / GitaLibrary.intervalSeconds) * GitaLibrary.intervalSeconds
         return Date(timeIntervalSince1970: secs)
     }
 
-    private func nextTopOfHour(after date: Date) -> Date {
-        topOfHour(for: date).addingTimeInterval(3600)
+    private func nextBucketDate(after date: Date) -> Date {
+        startOfCurrentBucket(for: date).addingTimeInterval(GitaLibrary.intervalSeconds)
     }
 }
 

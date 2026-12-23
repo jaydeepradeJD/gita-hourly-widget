@@ -14,9 +14,40 @@
   const params = new URLSearchParams(window.location.search);
   const isWidgetMode = params.get('mode') === 'widget';
 
+  const CADENCE_MS = {
+    '15m': 15 * 60 * 1000,
+    '30m': 30 * 60 * 1000,
+    '1h': 60 * 60 * 1000,
+    manual: 0
+  };
+  const mod = (n, m) => ((n % m) + m) % m;
+  const getCadenceBucket = (ms, cad) => {
+    const step = CADENCE_MS[cad];
+    return step ? Math.floor(ms / step) : 0;
+  };
+
+  const savedBookmark = (() => {
+    try { return JSON.parse(localStorage.getItem('gita_bookmark_v1') || 'null'); } catch (_) { return null; }
+  })();
+  const initialCadence = (params.get('cadence') && CADENCE_MS[params.get('cadence')] !== undefined)
+    ? params.get('cadence')
+    : (savedBookmark && CADENCE_MS[savedBookmark.cadence] !== undefined ? savedBookmark.cadence : '15m');
+  const nowInit = Date.now();
+  const initBucket = getCadenceBucket(nowInit, initialCadence);
+  const initAnchorIdx = (savedBookmark && typeof savedBookmark.anchorIndex === 'number')
+    ? savedBookmark.anchorIndex
+    : mod(initBucket, VERSES.length);
+  const initAnchorBucket = (savedBookmark && typeof savedBookmark.anchorBucket === 'number')
+    ? savedBookmark.anchorBucket
+    : initBucket;
+  const initElapsed = initialCadence === 'manual' ? 0 : Math.max(0, initBucket - initAnchorBucket);
+
   const state = {
-    currentHourBucket: getHourBucket(),
-    activeIndex: getHourlyIndex(),
+    cadence: initialCadence,
+    anchorIndex: initAnchorIdx,
+    anchorBucket: initAnchorBucket,
+    currentBucket: initBucket,
+    activeIndex: mod(initAnchorIdx + initElapsed, VERSES.length),
     isPinnedToHour: true,
     translitMode: params.get('translit') === 'simple'
       ? 'simple'
@@ -30,6 +61,22 @@
     showAllMatches: false,
     scrollMode: false
   };
+
+  function persistBookmark(newIdx, newCadence) {
+    if (newCadence && CADENCE_MS[newCadence] !== undefined) state.cadence = newCadence;
+    const now = Date.now();
+    const bucket = getCadenceBucket(now, state.cadence);
+    state.activeIndex = mod(newIdx, VERSES.length);
+    state.anchorIndex = state.activeIndex;
+    state.anchorBucket = bucket;
+    state.currentBucket = bucket;
+    state.isPinnedToHour = true;
+    localStorage.setItem('gita_bookmark_v1', JSON.stringify({
+      anchorIndex: state.anchorIndex,
+      anchorBucket: state.anchorBucket,
+      cadence: state.cadence
+    }));
+  }
 
   const els = {
     verseRef: document.getElementById('verseRef'),
@@ -47,6 +94,7 @@
     verseChapterInfo: document.getElementById('verseChapterInfo'),
     modeIast: document.getElementById('modeIast'),
     modeSimple: document.getElementById('modeSimple'),
+    cadenceSelect: document.getElementById('cadenceSelect'),
     toggleScroll: document.getElementById('toggleScroll'),
     toggleMeaning: document.getElementById('toggleMeaning'),
     favBtn: document.getElementById('favBtn'),
@@ -239,18 +287,29 @@
 
   function updateClock() {
     const now = Date.now();
-    const bucket = getHourBucket(now);
+    const stepMs = CADENCE_MS[state.cadence];
 
-    if (bucket !== state.currentHourBucket) {
-      state.currentHourBucket = bucket;
-      if (state.isPinnedToHour) {
-        state.activeIndex = getHourlyIndex(now);
-        renderVerse();
-      }
+    if (els.cadenceSelect && els.cadenceSelect.value !== state.cadence) {
+      els.cadenceSelect.value = state.cadence;
     }
 
-    const msLeft = getMsUntilNextHour(now);
-    const pct = Math.round(getHourProgress(now) * 100);
+    if (!stepMs) {
+      els.countdownLabel.textContent = 'Bookmark mode';
+      els.hourProgressFill.style.width = `${Math.round(((state.activeIndex + 1) / VERSES.length) * 100)}%`;
+      els.hourProgressBar.setAttribute('aria-valuenow', String(Math.round(((state.activeIndex + 1) / VERSES.length) * 100)));
+      return;
+    }
+
+    const bucket = getCadenceBucket(now, state.cadence);
+    if (bucket !== state.currentBucket) {
+      state.currentBucket = bucket;
+      const elapsed = Math.max(0, bucket - state.anchorBucket);
+      state.activeIndex = mod(state.anchorIndex + elapsed, VERSES.length);
+      renderVerse();
+    }
+
+    const msLeft = stepMs - (now % stepMs);
+    const pct = Math.round(((now % stepMs) / stepMs) * 100);
     els.countdownLabel.textContent = `Next in ${formatCountdown(msLeft)}`;
     els.hourProgressFill.style.width = `${pct}%`;
     els.hourProgressBar.setAttribute('aria-valuenow', String(pct));
@@ -508,22 +567,31 @@ Script.complete();
     }
   });
 
+  if (els.cadenceSelect) {
+    els.cadenceSelect.value = state.cadence;
+    els.cadenceSelect.addEventListener('change', () => {
+      persistBookmark(state.activeIndex, els.cadenceSelect.value);
+      updateClock();
+      renderVerse();
+    });
+  }
+
   els.prevBtn.addEventListener('click', () => {
-    state.activeIndex = (state.activeIndex - 1 + VERSES.length) % VERSES.length;
-    state.isPinnedToHour = state.activeIndex === getHourlyIndex();
+    persistBookmark(state.activeIndex - 1);
     renderVerse();
+    updateClock();
   });
 
   els.nextBtn.addEventListener('click', () => {
-    state.activeIndex = (state.activeIndex + 1) % VERSES.length;
-    state.isPinnedToHour = state.activeIndex === getHourlyIndex();
+    persistBookmark(state.activeIndex + 1);
     renderVerse();
+    updateClock();
   });
 
   els.returnHourlyBtn.addEventListener('click', () => {
-    state.isPinnedToHour = true;
-    state.activeIndex = getHourlyIndex();
+    persistBookmark(getHourlyIndex());
     renderVerse();
+    updateClock();
   });
 
   if (els.themeToggle) {
@@ -579,12 +647,12 @@ Script.complete();
         if (jumpStatus) jumpStatus.textContent = 'Enter chapter.verse (e.g. 2.47) or verse # (1–700).';
         return;
       }
-      state.activeIndex = idx;
-      state.isPinnedToHour = idx === getHourlyIndex();
+      persistBookmark(idx);
       renderVerse();
+      updateClock();
       if (jumpStatus) {
         const v = VERSES[idx];
-        jumpStatus.textContent = `Jumped to Gītā ${v.chapter}.${v.verse} (#${idx + 1}/700)`;
+        jumpStatus.textContent = `Bookmarked Gītā ${v.chapter}.${v.verse} (#${idx + 1}/700)`;
       }
     });
   }
@@ -593,7 +661,7 @@ Script.complete();
     els.downloadScriptBtn.addEventListener('click', async () => {
       let source = null;
       try {
-        const res = await fetch('./ios/GitaHourlyWidget.scriptable.js?v=702');
+        const res = await fetch('./ios/GitaHourlyWidget.scriptable.js?v=703');
         if (res.ok) source = await res.text();
       } catch (_) {}
       if (!source) source = buildScriptableSource();
@@ -604,7 +672,7 @@ Script.complete();
       a.download = 'GitaHourlyWidget.js';
       a.click();
       URL.revokeObjectURL(url);
-      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (700 verses + Jump & Chapter nav) — open in iOS Scriptable!';
+      els.exportStatus.textContent = 'Downloaded GitaHourlyWidget.js (700 verses + Bookmark & 15m Hybrid) — open in iOS Scriptable!';
     });
   }
 
