@@ -342,7 +342,7 @@ if (fam === "accessoryRectangular") {
   if (!sm) { const d = rRow.addText(\`  ·  \${verse.t}\`); d.font = Font.mediumSystemFont(11); d.textColor = muted; }
   rRow.addSpacer();
   const n = rRow.addText(sm ? \`↻ \${fmtHour(nextHour)}\` : \`Next · \${fmtHour(nextHour)}\`);
-  n.font = Font.monospacedDigitSystemFont(sm ? 9 : 10); n.textColor = muted;
+  n.font = Font.regularSystemFont(sm ? 9 : 10); n.textColor = muted;
   w.addSpacer(sm ? 6 : lg ? 14 : 8);
   const sa = w.addText(verse.sa);
   sa.font = Font.mediumSystemFont(sm ? 11.5 : lg ? 15.5 : 13); sa.textColor = primary;

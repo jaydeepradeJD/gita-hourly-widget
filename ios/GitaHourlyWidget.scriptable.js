@@ -119,7 +119,7 @@ function buildWidget(family) {
   headerStack.addSpacer();
 
   const nextLabel = headerStack.addText(isSmall ? `↻ ${formatNextHour(nextHourDate)}` : `Next · ${formatNextHour(nextHourDate)}`);
-  nextLabel.font = Font.monospacedDigitSystemFont(isSmall ? 9 : 10);
+  nextLabel.font = Font.regularSystemFont(isSmall ? 9 : 10);
   nextLabel.textColor = mutedText;
 
   w.addSpacer(isSmall ? 6 : isLarge ? 14 : 8);
